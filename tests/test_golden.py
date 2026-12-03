@@ -11,6 +11,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from app.config import API_VERSION
+
 GOLDEN = json.loads((Path(__file__).parent / "fixtures" / "golden.json").read_text(encoding="utf-8"))
 MIN_IOU = 0.9
 
@@ -246,7 +248,7 @@ def test_v1_1_request_returns_the_v1_1_values(golden_client, case, tmp_path):
     body = response.json()
     assert {"run_id", "timings_ms"} <= set(body)
     assert {"read", "preprocess", "inference", "total"} <= set(body["timings_ms"])
-    assert body["api_version"] == "2.0.0"  # the one 1.1 value that must change
+    assert body["api_version"] == API_VERSION  # the one 1.1 value that must change
     body["images"] = {
         key: (value and hashlib.sha256(value.encode()).hexdigest()) for key, value in body["images"].items()
     }

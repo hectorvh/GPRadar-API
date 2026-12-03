@@ -85,17 +85,24 @@ the repository, revision and SHA-256 of the model it loaded.
   utilities and voids using ground-penetrating radar and deep learning techniques:
   Data of GPR profiles images*, Mendeley Data, DOI
   [10.17632/ww7fd9t325.1](https://doi.org/10.17632/ww7fd9t325.1). Licence CC BY 4.0.
-  The two demo images in `app/samples/` are from its train split.
-- Simulated scene: made with gprMax (Warren, Giannopoulos and Giannakis 2016,
+  The seven Mendeley images in `app/samples/` are all from its train split.
+- Simulated scenes: made with gprMax (Warren, Giannopoulos and Giannakis 2016,
   *gprMax: Open source software to simulate electromagnetic wave propagation for
   Ground Penetrating Radar*, Computer Physics Communications 209, 163-170).
+- Field record (catalog sample `usgs_dinner_point_0000_0299`): Fiore, A.R.
+  (2018), *Raw ground-penetrating radar data, Edwin B. Forsythe National
+  Wildlife Refuge, New Jersey, 2014-15*, U.S. Geological Survey data release,
+  [10.5066/F7JH3KBD](https://doi.org/10.5066/F7JH3KBD). Public domain.
+- Every sample's `source` in `GET /samples` names the GPRadar file and version
+  it was copied from, and its `licence`.
 
 ## API
 
 | Method | Path | |
 |---|---|---|
 | GET | `/health` | `{status, api_version, model: {repo, file, revision, sha256}}` |
-| GET | `/samples` | the demo samples: `[{id, name, kind, default_mode, citation, description, metadata}]` |
+| GET | `/samples` | the featured demo samples: `[{id, name, kind, default_mode, citation, description, metadata, featured, licence, source, has_stored_result}]`; `?include=catalog` lists every sample (2.1.0) |
+| GET | `/samples/{id}/result` | (2.1.0) the sample's stored `/run` response for its default setup, with `stored: true`; 404 `not_found` for an unknown id, 409 `not_ready` if there is no stored result |
 | POST | `/run` | multipart form: `file` **or** `sample_id`, `mode` (`full` / `detector`), `metadata` (JSON string), and (2.0.0) `steps`, `gain_method`, `sec_attenuation_db_m`, `sec_max_gain_db`, `sec_power`, `migrate` |
 
 `file` can be PNG, JPEG or a gprMax HDF5 output (`.out` / `.h5`). The server checks
@@ -213,9 +220,39 @@ A detection with a circle, from the gprMax sample (`sample_id` only):
 
 The true target there is at `x_m` 2.5249, top 0.9784 m, radius 0.2142 m.
 
-**Errors** are `{"error": {"code", "message"}}` with these codes: 400 `bad_request`, 413 `too_large`,
-415 `unsupported_type`, 422 `invalid_metadata`, 429 `rate_limited`, 503 `busy`,
-504 `timeout`. The interactive schema is at `/docs`.
+**Samples and stored results** (2.1.0). Plain `GET /samples` returns the
+featured samples, the same three as in 2.0 (with the new fields `featured`,
+`licence`, `source` and `has_stored_result`). `GET /samples?include=catalog`
+adds the catalog samples (`featured: false`). Every id works with
+`POST /run` and `GET /samples/{id}/result`, listed or not. `kind` is `image`
+(a B-scan picture), `gprmax` (a gprMax simulation) or `field` (a real raw
+radar record); `/run` reports both record kinds as `input.kind` `"gprmax"`.
+Each sample's default `/run` (only `sample_id`, or the defaults sent
+explicitly: its default mode, no metadata, every step, AGC, no `migrate`) is
+stored in `app/samples/results/<id>.json`. `/run` with that setup returns the
+stored response at once, with this run's `run_id` and `stored: true`; its
+`timings_ms` are those of the stored run. Any other setup is computed, and
+`stored` is absent (false). A stored result is used only if it was made by
+this API version with the loaded model (repo and revision); otherwise
+`has_stored_result` is false, `/result` gives 409 and `/run` computes. The
+Docker build stores every result with the image's own model. To store or
+check them by hand (set `MODEL_PATH` and `MODEL_REVISION` as the server has
+them):
+
+```bash
+python scripts/store_sample_results.py --all           # or --id <id>
+python scripts/store_sample_results.py --all --check   # exit 1 if a stored file differs
+```
+
+`--check` compares boxes and scores to 1e-4 and everything else exactly
+(not `run_id` or the timing values). `scripts/add_sample.py` adds a sample
+from the GPRadar repository: it refuses existing ids, files over the upload
+limits and any Mendeley image of the locked test split, copies the file,
+appends the manifest entry and stores its result (`--help` for the fields).
+
+**Errors** are `{"error": {"code", "message"}}` with these codes: 400 `bad_request`, 404 `not_found`,
+409 `not_ready`, 413 `too_large`, 415 `unsupported_type`, 422 `invalid_metadata`, 429 `rate_limited`,
+503 `busy`, 504 `timeout`. The interactive schema is at `/docs`.
 
 **Compatibility with 1.1.** Every 1.1 field is still in the response with the
 same name, type and meaning; `tests/test_golden.py` checks the values against
@@ -364,7 +401,9 @@ docker stats --no-stream
 
 The build downloads `best.onnx` with `huggingface_hub` at `HF_REVISION`. It
 stops with an error if the argument is missing or still the placeholder.
-Optional: `--build-arg MODEL_SHA256=<hex>` checks the file's hash.
+Optional: `--build-arg MODEL_SHA256=<hex>` checks the file's hash. It then runs
+`scripts/store_sample_results.py --all`, so the image's stored sample results
+are made with its own model and code.
 On Render, `render.yaml` is a Blueprint that defines the service. It deploys
 to the Frankfurt region (EU Central) on the free plan. Its values override the defaults
 in the limits table, so `tests/test_render_config.py` fails if any limit there
@@ -388,9 +427,9 @@ app/
   schemas.py     Pydantic models of the responses
   ratelimit.py   per-IP token bucket
   gpr/           vendored from GPRadar (each file names its source and commit)
-  samples/       manifest.json + demo files
+  samples/       manifest.json + demo files; results/<id>.json (stored default /run of each)
 tests/           pytest; fixtures/ (golden.json, golden_circles.json, golden_v1_1.json, circle_fixture.json)
-scripts/         smoke.py (calls /health and /run on each sample)
+scripts/         smoke.py (calls /health and /run on each sample); store_sample_results.py; add_sample.py
 ```
 
 The vendored code is copied from GPRadar, and each file (or marked block) says

@@ -23,6 +23,10 @@ ENV MODEL_PATH=/app/model.onnx MODEL_REPO=${HF_MODEL_REPO} MODEL_FILE=${HF_MODEL
 
 COPY app ./app
 COPY LICENSE README.md ./
+# Store each sample's default /run result with this image's own model and code,
+# replacing the committed files (GET /samples/{id}/result; /run's default setup).
+COPY scripts/store_sample_results.py ./scripts/
+RUN python scripts/store_sample_results.py --all
 RUN useradd --create-home appuser && chown -R appuser /app
 USER appuser
 EXPOSE 8000

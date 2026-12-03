@@ -12,12 +12,14 @@ import pytest
 from PIL import Image
 
 from app.readers import load_manifest
-from app.config import SAMPLES_DIR
+from app.config import API_VERSION, SAMPLES_DIR
 from app.schemas import ErrorResponse, Health, RunResponse, Sample
 from tests.conftest import ALLOWED_ORIGIN
 from tests.test_pipeline import DT, SPACING, synthetic_bscan
 
 SAMPLE_IDS = list(load_manifest(SAMPLES_DIR))
+# The samples plain GET /samples lists (the 2.0 list); the rest is the catalog.
+FEATURED_IDS = [sample_id for sample_id, entry in load_manifest(SAMPLES_DIR).items() if entry.get("featured")]
 
 
 def png_bytes(width=64, height=48):
@@ -71,7 +73,7 @@ def test_samples_list(client):
     response = client.get("/samples")
     assert response.status_code == 200
     items = [Sample.model_validate(item) for item in response.json()]
-    assert [item.id for item in items] == SAMPLE_IDS
+    assert [item.id for item in items] == FEATURED_IDS
     assert all("file" not in item for item in response.json())
 
 
@@ -216,10 +218,10 @@ def _at(body, path):
     return body
 
 
-@pytest.mark.parametrize("sample_id", SAMPLE_IDS)
+@pytest.mark.parametrize("sample_id", FEATURED_IDS)  # the 1.1 samples; catalog ones may detect nothing
 def test_every_1_1_field_is_still_present(client, sample_id):
     body = client.post("/run", data={"sample_id": sample_id}).json()
-    assert body["api_version"] == "2.0.0"
+    assert body["api_version"] == API_VERSION
     assert body["detections"], "need a detection to check its fields"
     for path, names in FIELDS_1_1.items():
         missing = names - set(_at(body, path))
@@ -229,7 +231,7 @@ def test_every_1_1_field_is_still_present(client, sample_id):
         assert {"distance_m", "twt_ns", "depth_m"} <= set(body["detections"][0]["apex"])
     for item in client.get("/samples").json():
         assert SAMPLE_FIELDS_1_1 <= set(item)
-    assert client.get("/health").json()["api_version"] == "2.0.0"
+    assert client.get("/health").json()["api_version"] == API_VERSION
 
 
 def test_a_1_1_shaped_detection_and_timings_still_validate():

@@ -12,11 +12,17 @@ Errors are always {"error": {"code", "message"}} without stack traces. Each
 /run log line carries only: run_id, kind, mode, size class, timings, status
 code; never file names or contents. /docs and /openapi.json stay on on
 purpose (portfolio project; the API holds no private data).
+
+Stored sample results (2.1.0): a bundled sample's default request is
+answered from app/samples/results/<id>.json, loaded once at startup, without
+a queue slot. Only files made with this API version and the loaded model
+(repo and revision) are used; others count as missing.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import re
@@ -30,7 +36,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -61,6 +67,8 @@ MULTIPART_OVERHEAD = 64 * 1024
 ERROR_RESPONSES = {
     status: {"model": ErrorResponse} for status in (400, 413, 415, 422, 429, 500, 503, 504)
 }
+RESULT_ERROR_RESPONSES = {status: {"model": ErrorResponse} for status in (404, 409)}
+SAMPLES_INCLUDE = ("catalog",)
 
 
 def _error_response(exc: ApiError):
@@ -154,6 +162,33 @@ async def _save_upload(upload: UploadFile, settings):
             _unlink(path)
 
 
+def load_stored_results(manifest, samples_dir, model):
+    """The stored sample results this server may serve: {sample id: response dict}.
+
+    A file counts only if it is a valid RunResponse made by this API version
+    with the loaded model (same repo and revision); anything else is skipped
+    with a log line, and the sample is computed on /run as before.
+    """
+
+    stored = {}
+    for sample_id in manifest:
+        path = pipeline.stored_result_path(samples_dir, sample_id)
+        if not path.is_file():
+            continue
+        try:
+            body = json.loads(path.read_text(encoding="utf-8"))
+            RunResponse.model_validate(body)
+        except ValueError:
+            log.warning("stored result for %s is not a valid response; ignored", sample_id)
+            continue
+        made_with = (body["api_version"], body["model"]["repo"], body["model"]["revision"])
+        if made_with != (API_VERSION, model.repo, model.revision) or body.get("stored"):
+            log.info("stored result for %s was made with another API version or model; ignored", sample_id)
+            continue
+        stored[sample_id] = body
+    return stored
+
+
 def create_app(settings=None, model=None):
     """Build the app. ``model`` may be injected (tests); otherwise loaded at startup."""
 
@@ -168,11 +203,17 @@ def create_app(settings=None, model=None):
     @asynccontextmanager
     async def lifespan(app):
         app.state.model = model or load_model(settings)
+        app.state.stored = load_stored_results(manifest, settings.samples_dir, app.state.model)
+        # GET /samples/{id}/result sends these bytes as they are.
+        app.state.stored_bodies = {
+            sample_id: JSONResponse({**body, "stored": True}).body for sample_id, body in app.state.stored.items()
+        }
         app.state.semaphore = asyncio.Semaphore(settings.max_concurrent_runs)
         app.state.executor = ThreadPoolExecutor(
             max_workers=settings.max_concurrent_runs, thread_name_prefix="run"
         )
         log.info("model loaded: %s@%s sha256=%s", app.state.model.repo, app.state.model.revision, app.state.model.sha256[:12])
+        log.info("stored sample results: %d of %d", len(app.state.stored), len(manifest))
         log.info(
             "client IP rule: header %s (one IP only), else X-Forwarded-For entry %d from the right, "
             "else the socket peer; diagnostics logged %s",
@@ -232,9 +273,28 @@ def create_app(settings=None, model=None):
         # Wake-up pings: nothing heavy here (the model was loaded at startup).
         return {"status": "ok", "api_version": API_VERSION, "model": request.app.state.model.info()}
 
-    @app.get("/samples", response_model=list[Sample])
-    async def samples():
-        return [{key: value for key, value in entry.items() if key != "file"} for entry in manifest.values()]
+    @app.get("/samples", response_model=list[Sample], responses={400: {"model": ErrorResponse}})
+    async def samples(request: Request, include: str | None = None):
+        # Plain GET /samples is the 2.0 list (the featured samples); older clients
+        # never see the catalog. ?include=catalog lists every sample.
+        if include is not None and include not in SAMPLES_INCLUDE:
+            raise ApiError("bad_request", "include must be 'catalog'")
+        stored = request.app.state.stored
+        return [
+            {**{key: value for key, value in entry.items() if key != "file"}, "has_stored_result": sample_id in stored}
+            for sample_id, entry in manifest.items()
+            if include == "catalog" or entry.get("featured", False)
+        ]
+
+    @app.get("/samples/{sample_id}/result", response_model=RunResponse, responses=RESULT_ERROR_RESPONSES)
+    async def sample_result(request: Request, sample_id: str):
+        # The sample's default /run, stored. No queue: nothing is computed.
+        if sample_id not in manifest:
+            raise ApiError("not_found", "unknown sample_id; see GET /samples?include=catalog")
+        body = request.app.state.stored_bodies.get(sample_id)
+        if body is None:
+            raise ApiError("not_ready", "no stored result for this sample; POST /run with its sample_id computes it")
+        return Response(body, media_type="application/json")
 
     @app.post("/run", response_model=RunResponse, responses=ERROR_RESPONSES)
     async def run(request: Request):
@@ -313,6 +373,14 @@ def create_app(settings=None, model=None):
                     raise ApiError("bad_request", "unknown sample_id")
                 filename, default_mode, allow_npz = entry["file"], entry["default_mode"], True
                 sample_meta = entry.get("metadata")
+                stored = state.stored.get(entry["id"])
+                if stored is not None and pipeline.is_default_setup(options, mode, user_meta, default_mode):
+                    # The sample's default setup: its stored result, under this run's id.
+                    log.info(
+                        "run_id=%s status=200 kind=%s mode=%s stored=1 total_ms=%.0f",
+                        run_id, stored["input"]["kind"], stored["mode"], 1000 * (time.perf_counter() - started),
+                    )
+                    return JSONResponse({**stored, "run_id": run_id, "stored": True})
 
             def job():
                 try:

@@ -6,7 +6,10 @@
       "kind": "image",
       "file": "mendeley_utility_0028.jpg",
       "default_mode": "detector",
+      "featured": true,
       "citation": "Mojahid et al. (2025), Intelligent recognition of subsurface utilities and voids using ground-penetrating radar and deep learning techniques: Data of GPR profiles images, Mendeley Data, DOI 10.17632/ww7fd9t325.1. Licence: CC BY 4.0.",
+      "licence": "CC BY 4.0",
+      "source": "GPRadar data/sample/mendeley/images/utility_0028.jpg at v2.0.0",
       "description": "Real utility B-scan image (224 x 224 px) from the Mendeley GPR dataset, train split, with 1 hand-labelled target box.",
       "metadata": {
         "frequency_mhz": 400,
@@ -22,7 +25,10 @@
       "kind": "image",
       "file": "mendeley_void_0045.jpg",
       "default_mode": "detector",
+      "featured": true,
       "citation": "Mojahid et al. (2025), Intelligent recognition of subsurface utilities and voids using ground-penetrating radar and deep learning techniques: Data of GPR profiles images, Mendeley Data, DOI 10.17632/ww7fd9t325.1. Licence: CC BY 4.0.",
+      "licence": "CC BY 4.0",
+      "source": "GPRadar data/sample/mendeley/images/void_0045.jpg at v2.0.0",
       "description": "Real void B-scan image (332 x 227 px) from the Mendeley GPR dataset, train split, with 1 hand-labelled target box.",
       "metadata": {
         "frequency_mhz": 400,
@@ -38,7 +44,10 @@
       "kind": "gprmax",
       "file": "gprmax_field_400mhz_seed182.npz",
       "default_mode": "full",
+      "featured": true,
       "citation": "Simulated with gprMax (Warren et al. 2016)",
+      "licence": "AGPL-3.0 (GPRadar simulation)",
+      "source": "GPRadar data/sample/sim/field_400mhz_seed182.npz at v2.0.0",
       "description": "Simulated 400 MHz B-scan over a 5 m profile with 1 visible buried target, from the validation scenes.",
       "metadata": {
         "frequency_mhz": 400,
@@ -47,6 +56,140 @@
         "eps_r": 7.393,
         "tx_rx_offset_m": 0.1625,
         "note": "From the simulation; eps_r is the effective value above the target."
+      }
+    },
+    {
+      "id": "mendeley_utility_0031",
+      "name": "Utility 2 (Mendeley)",
+      "kind": "image",
+      "file": "mendeley_utility_0031.jpg",
+      "default_mode": "detector",
+      "featured": false,
+      "citation": "Mojahid et al. (2025), Intelligent recognition of subsurface utilities and voids using ground-penetrating radar and deep learning techniques: Data of GPR profiles images, Mendeley Data, DOI 10.17632/ww7fd9t325.1. Licence: CC BY 4.0.",
+      "licence": "CC BY 4.0",
+      "source": "GPRadar data/sample/mendeley/images/utility_0031.jpg at v2.0.0",
+      "description": "Real utility B-scan image (224 x 224 px) from the Mendeley GPR dataset, train split, with 1 hand-labelled target box.",
+      "metadata": {
+        "frequency_mhz": 400,
+        "time_window_ns": 50,
+        "trace_spacing_m": null,
+        "velocity_m_ns": null,
+        "note": "Frequency and time window assumed from the dataset description and the API defaults; trace spacing unknown."
+      }
+    },
+    {
+      "id": "mendeley_utility_0156",
+      "name": "Utility 3 (Mendeley)",
+      "kind": "image",
+      "file": "mendeley_utility_0156.jpg",
+      "default_mode": "detector",
+      "featured": false,
+      "citation": "Mojahid et al. (2025), Intelligent recognition of subsurface utilities and voids using ground-penetrating radar and deep learning techniques: Data of GPR profiles images, Mendeley Data, DOI 10.17632/ww7fd9t325.1. Licence: CC BY 4.0.",
+      "licence": "CC BY 4.0",
+      "source": "GPRadar data/sample/mendeley/images/utility_0156.jpg at v2.0.0",
+      "description": "Real utility B-scan image (224 x 224 px) from the Mendeley GPR dataset, train split, with 1 hand-labelled target box.",
+      "metadata": {
+        "frequency_mhz": 400,
+        "time_window_ns": 50,
+        "trace_spacing_m": null,
+        "velocity_m_ns": null,
+        "note": "Frequency and time window assumed from the dataset description and the API defaults; trace spacing unknown."
+      }
+    },
+    {
+      "id": "mendeley_void_0068",
+      "name": "Void 2 (Mendeley)",
+      "kind": "image",
+      "file": "mendeley_void_0068.jpg",
+      "default_mode": "detector",
+      "featured": false,
+      "citation": "Mojahid et al. (2025), Intelligent recognition of subsurface utilities and voids using ground-penetrating radar and deep learning techniques: Data of GPR profiles images, Mendeley Data, DOI 10.17632/ww7fd9t325.1. Licence: CC BY 4.0.",
+      "licence": "CC BY 4.0",
+      "source": "GPRadar data/sample/mendeley/images/void_0068.jpg at v2.0.0",
+      "description": "Real void B-scan image (742 x 404 px) from the Mendeley GPR dataset, train split, with 1 hand-labelled target box.",
+      "metadata": {
+        "frequency_mhz": 400,
+        "time_window_ns": 50,
+        "trace_spacing_m": null,
+        "velocity_m_ns": null,
+        "note": "Frequency and time window assumed from the dataset description and the API defaults; trace spacing unknown."
+      }
+    },
+    {
+      "id": "mendeley_intact_0002",
+      "name": "No target (Mendeley)",
+      "kind": "image",
+      "file": "mendeley_intact_0002.jpg",
+      "default_mode": "detector",
+      "featured": false,
+      "citation": "Mojahid et al. (2025), Intelligent recognition of subsurface utilities and voids using ground-penetrating radar and deep learning techniques: Data of GPR profiles images, Mendeley Data, DOI 10.17632/ww7fd9t325.1. Licence: CC BY 4.0.",
+      "licence": "CC BY 4.0",
+      "source": "GPRadar data/sample/mendeley/images/intact_0002.jpg at v2.0.0",
+      "description": "Real B-scan image of intact ground (625 x 250 px) from the Mendeley GPR dataset, train split, no target.",
+      "metadata": {
+        "frequency_mhz": 400,
+        "time_window_ns": 50,
+        "trace_spacing_m": null,
+        "velocity_m_ns": null,
+        "note": "Frequency and time window assumed from the dataset description and the API defaults; trace spacing unknown."
+      }
+    },
+    {
+      "id": "mendeley_intact_0005",
+      "name": "No target 2 (Mendeley)",
+      "kind": "image",
+      "file": "mendeley_intact_0005.jpg",
+      "default_mode": "detector",
+      "featured": false,
+      "citation": "Mojahid et al. (2025), Intelligent recognition of subsurface utilities and voids using ground-penetrating radar and deep learning techniques: Data of GPR profiles images, Mendeley Data, DOI 10.17632/ww7fd9t325.1. Licence: CC BY 4.0.",
+      "licence": "CC BY 4.0",
+      "source": "GPRadar data/sample/mendeley/images/intact_0005.jpg at v2.0.0",
+      "description": "Real B-scan image of intact ground (469 x 261 px) from the Mendeley GPR dataset, train split, no target.",
+      "metadata": {
+        "frequency_mhz": 400,
+        "time_window_ns": 50,
+        "trace_spacing_m": null,
+        "velocity_m_ns": null,
+        "note": "Frequency and time window assumed from the dataset description and the API defaults; trace spacing unknown."
+      }
+    },
+    {
+      "id": "gprmax_pipe_1500mhz",
+      "name": "1 cm pipe, 1.5 GHz (gprMax)",
+      "kind": "gprmax",
+      "file": "gprmax_pipe_1500mhz.h5",
+      "default_mode": "full",
+      "featured": false,
+      "citation": "Simulated with gprMax 4.0.1 (Warren et al. 2016, https://doi.org/10.1016/j.cpc.2016.08.020)",
+      "licence": "AGPL-3.0 (GPRadar simulation)",
+      "source": "GPRadar data/sample/sim/pipe_study/f1.5_e6_s0_d9/pipe_merged.h5 at v2.0.0",
+      "description": "Simulated 1.5 GHz B-scan over a 24 cm profile with a 1 cm metal pipe 9 cm deep in soil of eps_r 6. The detector finds nothing here: it was trained on 400 MHz scenes.",
+      "metadata": {
+        "frequency_mhz": 1500,
+        "time_window_ns": 5.0050645025828295,
+        "trace_spacing_m": 0.002,
+        "eps_r": 6,
+        "tx_rx_offset_m": 0.04,
+        "note": "From the simulation (pipe.in): 1.5 GHz Ricker source, eps_r 6, source 4 cm before the receiver; time window and trace spacing as in the file."
+      }
+    },
+    {
+      "id": "usgs_dinner_point_0000_0299",
+      "name": "Dinner Point Ave (USGS)",
+      "kind": "field",
+      "file": "usgs_dinner_point_0000_0299.npz",
+      "default_mode": "full",
+      "featured": false,
+      "citation": "Fiore, A.R. (2018), Raw ground-penetrating radar data, Edwin B. Forsythe National Wildlife Refuge, New Jersey, 2014-15, U.S. Geological Survey data release, https://doi.org/10.5066/F7JH3KBD.",
+      "licence": "Public domain (USGS)",
+      "source": "GPRadar data/sample/usgs/DinnerPointAve_traces0000-0299.npz at v2.0.0",
+      "description": "Real raw 80 MHz field record, traces 0 to 299 (about 45 m) of the Dinner Point Avenue line, Edwin B. Forsythe National Wildlife Refuge, New Jersey; no processing applied.",
+      "metadata": {
+        "frequency_mhz": 80,
+        "time_window_ns": 794.53125,
+        "trace_spacing_m": 0.152091,
+        "tx_rx_offset_m": 0.48,
+        "note": "From the file header (.rad): 80 MHz antenna, time window, trace distance interval and antenna separation; soil velocity unknown."
       }
     }
   ]
