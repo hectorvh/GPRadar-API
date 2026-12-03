@@ -128,12 +128,32 @@ def test_check_reports_a_changed_score_and_ignores_run_id_and_timings():
     stored = stored_file("gprmax_field_400mhz_seed182")
     new = json.loads(json.dumps(stored))
     new["run_id"], new["timings_ms"]["total"] = "other", 1.0
-    new["detections"][0]["confidence"] += 5e-5  # within 1e-4
+    new["detections"][0]["confidence"] += 5e-5  # within the 1e-4 score tolerance
+    new["detections"][0]["circle"]["x_m"] += 1e-4  # within the float tolerance (abs 1e-3)
     assert store_sample_results.differences(stored, new) == []
-    new["detections"][0]["confidence"] += 1e-3
-    new["detections"][0]["circle"]["x_m"] += 1e-9  # not a box or score: exact
+    new["detections"][0]["confidence"] += 1e-3  # past 1e-4
+    new["detections"][0]["circle"]["x_m"] += 0.01  # past the float tolerance
     found = store_sample_results.differences(stored, new)
-    assert [line.split(":")[0] for line in found] == ["detections.0.circle.x_m", "detections.0.confidence"]
+    assert sorted(line.split(":")[0] for line in found) == [
+        "detections.0.circle.x_m",
+        "detections.0.confidence",
+    ]
+
+
+def test_usgs_circles_wider_than_10_m_are_not_ok():
+    """A fitted radius above 10 m is unresolved or a poor fit, and it has a reason."""
+
+    offending = []
+    for detection in stored_file("usgs_dinner_point_0000_0299")["detections"]:
+        circle = detection.get("circle") or {}
+        radius = circle.get("radius_m")
+        if radius is None or radius <= 10:
+            continue
+        status, reason = circle.get("status"), circle.get("reason")
+        if status in {"radius_unresolved", "poor_fit"} and reason:
+            continue
+        offending.append({"id": detection["id"], "radius_m": radius, "status": status, "reason": reason})
+    assert offending == []
 
 
 # --- GET /samples/{id}/result and the /run shortcut ---------------------------------------

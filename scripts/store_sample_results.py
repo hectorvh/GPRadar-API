@@ -14,10 +14,14 @@ and revision match the running server, so set MODEL_REVISION (and
 MODEL_PATH) as the server has them. The Docker build runs --all with the
 image's own model.
 
---check recomputes instead of writing and exits 1 if any stored file differs:
-boxes (box_px, box_norm) and scores (confidence) to 1e-4, everything else
-exactly. run_id and the timings_ms values change on every run and are not
-compared (their keys are). A missing file is a difference.
+--check recomputes instead of writing and exits 1 if any stored file differs.
+Boxes (box_px, box_norm) and scores (confidence) match to an absolute 1e-4.
+Other floats match when math.isclose allows relative 1e-5 and absolute 1e-3:
+ONNX and BLAS differ across CPUs in the last decimals, and values are rounded
+to 4 decimals. Strings, integers, booleans, statuses, reasons, kinds and list
+lengths stay exact, so a different status or reason is always reported. run_id
+and the timings_ms values change on every run and are not compared (their keys
+are). A missing file is a difference.
 """
 
 from __future__ import annotations
@@ -37,10 +41,35 @@ from app.model import load_model  # noqa: E402
 from app.readers import load_manifest  # noqa: E402
 from app.schemas import RunResponse  # noqa: E402
 
-BOX_TOLERANCE = 1e-4  # boxes and scores; everything else must match exactly
+BOX_TOLERANCE = 1e-4  # box_px, box_norm and confidence
+FLOAT_REL_TOL = 1e-5  # other floats: cross-CPU ONNX/BLAS noise
+FLOAT_ABS_TOL = 1e-3
 LOOSE_KEYS = {"box_px", "box_norm", "confidence"}
+# A different status or reason is a behaviour change, never a rounding difference.
+EXACT_KEYS = {"status", "reason", "kind"}
 SKIPPED_PATHS = {"run_id"}  # changes on every run
 VALUES_SKIPPED_UNDER = "timings_ms"  # keys compared, values not
+
+
+def values_match(stored, new, path="", *, box=False):
+    """Whether two leaves are the same value on another CPU.
+
+    ONNX and BLAS results differ across CPUs in the last decimals, and values
+    are rounded to 4 decimals. Two floats therefore match when
+    math.isclose(stored, new, rel_tol=1e-5, abs_tol=1e-3). Boxes (pixels and
+    box_norm) and confidences keep the tighter absolute tolerance of 1e-4
+    (box=True). Strings, integers and booleans stay exact, as do statuses,
+    reasons and kinds: a different status or reason is a real behaviour change
+    and is reported even when the numbers beside it are close. List lengths
+    are compared by the caller, exactly.
+    """
+
+    key = path.rsplit(".", 1)[-1]
+    if key in EXACT_KEYS or not (isinstance(stored, float) and isinstance(new, float)):
+        return stored == new
+    if box:
+        return math.isclose(stored, new, rel_tol=0.0, abs_tol=BOX_TOLERANCE)
+    return math.isclose(stored, new, rel_tol=FLOAT_REL_TOL, abs_tol=FLOAT_ABS_TOL)
 
 
 def compute(entry, settings, model):
@@ -79,10 +108,7 @@ def differences(stored, new, path="", loose=False):
         for index, (a, b) in enumerate(zip(stored, new)):
             out += differences(a, b, f"{path}.{index}", loose)
         return out
-    numbers = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (stored, new))
-    if loose and numbers and math.isclose(stored, new, rel_tol=0.0, abs_tol=BOX_TOLERANCE):
-        return []
-    if stored == new:
+    if values_match(stored, new, path, box=loose):
         return []
     return [f"{path}: stored {_show(stored)}, now {_show(new)}"]
 
