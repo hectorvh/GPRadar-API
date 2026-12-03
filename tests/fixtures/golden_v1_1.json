@@ -1,0 +1,727 @@
+{
+ "api_version": "1.1.1",
+ "commit": "4c8e632",
+ "model_sha256": "965ab4f73869c234a75a9ce1a0437ac243b0b2520aa77e5f6b364a354112b42d",
+ "cases": [
+  {
+   "id": "sample mendeley_utility_0028",
+   "response": {
+    "api_version": "1.1.1",
+    "mode": "detector",
+    "model": {
+     "repo": "hectorvh/gpradar-hyperbola-yolo",
+     "revision": "test"
+    },
+    "input": {
+     "kind": "image",
+     "filename": "mendeley_utility_0028.jpg",
+     "width_px": 224,
+     "height_px": 224,
+     "n_traces": 224,
+     "n_samples": 224
+    },
+    "metadata": {
+     "frequency_mhz": {
+      "value": 400.0,
+      "source": "default"
+     },
+     "time_window_ns": {
+      "value": null,
+      "source": "default"
+     },
+     "trace_spacing_m": {
+      "value": null,
+      "source": "default"
+     },
+     "velocity_m_ns": {
+      "value": 0.1,
+      "source": "default"
+     }
+    },
+    "images": {
+     "processed_png": "0f8ace75362b5b2a3dd2bea24498717b3180ce955dae92f6032b78080c021a53"
+    },
+    "axes": {
+     "x": {
+      "unit": "trace",
+      "min": 0.0,
+      "max": 224.0
+     },
+     "y": {
+      "unit": "sample",
+      "min": 0.0,
+      "max": 224.0
+     },
+     "depth": null
+    },
+    "detections": [
+     {
+      "id": 1,
+      "confidence": 0.4242,
+      "box_px": {
+       "x_min": 37.39,
+       "y_min": 0.24,
+       "x_max": 223.86,
+       "y_max": 134.5
+      },
+      "box_norm": {
+       "x_min": 0.16691,
+       "y_min": 0.00105,
+       "x_max": 0.99939,
+       "y_max": 0.60043
+      },
+      "apex": {
+       "trace": 130.6253,
+       "sample": 0.236
+      }
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "id": "sample mendeley_void_0045",
+   "response": {
+    "api_version": "1.1.1",
+    "mode": "detector",
+    "model": {
+     "repo": "hectorvh/gpradar-hyperbola-yolo",
+     "revision": "test"
+    },
+    "input": {
+     "kind": "image",
+     "filename": "mendeley_void_0045.jpg",
+     "width_px": 332,
+     "height_px": 227,
+     "n_traces": 332,
+     "n_samples": 227
+    },
+    "metadata": {
+     "frequency_mhz": {
+      "value": 400.0,
+      "source": "default"
+     },
+     "time_window_ns": {
+      "value": null,
+      "source": "default"
+     },
+     "trace_spacing_m": {
+      "value": null,
+      "source": "default"
+     },
+     "velocity_m_ns": {
+      "value": 0.1,
+      "source": "default"
+     }
+    },
+    "images": {
+     "processed_png": "64924d1cc8383d7c36ae3551259778ffdce5697b2cc584473346dd441153706b"
+    },
+    "axes": {
+     "x": {
+      "unit": "trace",
+      "min": 0.0,
+      "max": 332.0
+     },
+     "y": {
+      "unit": "sample",
+      "min": 0.0,
+      "max": 227.0
+     },
+     "depth": null
+    },
+    "detections": [
+     {
+      "id": 1,
+      "confidence": 0.6177,
+      "box_px": {
+       "x_min": 62.17,
+       "y_min": 49.16,
+       "x_max": 330.75,
+       "y_max": 221.39
+      },
+      "box_norm": {
+       "x_min": 0.18727,
+       "y_min": 0.21655,
+       "x_max": 0.99625,
+       "y_max": 0.97529
+      },
+      "apex": {
+       "trace": 196.4644,
+       "sample": 49.1574
+      }
+     },
+     {
+      "id": 2,
+      "confidence": 0.0945,
+      "box_px": {
+       "x_min": 0.25,
+       "y_min": 33.25,
+       "x_max": 44.54,
+       "y_max": 200.94
+      },
+      "box_norm": {
+       "x_min": 0.00077,
+       "y_min": 0.14649,
+       "x_max": 0.13417,
+       "y_max": 0.88519
+      },
+      "apex": {
+       "trace": 22.3993,
+       "sample": 33.2542
+      }
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "id": "sample gprmax_field_400mhz_seed182",
+   "response": {
+    "api_version": "1.1.1",
+    "mode": "full",
+    "model": {
+     "repo": "hectorvh/gpradar-hyperbola-yolo",
+     "revision": "test"
+    },
+    "input": {
+     "kind": "gprmax",
+     "filename": "gprmax_field_400mhz_seed182.npz",
+     "width_px": 224,
+     "height_px": 224,
+     "n_traces": 101,
+     "n_samples": 3197
+    },
+    "metadata": {
+     "frequency_mhz": {
+      "value": 400.0,
+      "source": "file"
+     },
+     "time_window_ns": {
+      "value": 47.128861966179635,
+      "source": "file"
+     },
+     "trace_spacing_m": {
+      "value": 0.04999999999999993,
+      "source": "file"
+     },
+     "velocity_m_ns": {
+      "value": 0.1,
+      "source": "default"
+     }
+    },
+    "images": {
+     "raw_png": "cc397a247842b9b1a0389aee6203a48689c1ac611f78a83930cae256c5c6e8e7",
+     "processed_png": "4014a1ed6a31b92791eaf4d87256676481205d890b74c2942050ac430b9637fb"
+    },
+    "axes": {
+     "x": {
+      "unit": "m",
+      "min": 0.0,
+      "max": 5.05
+     },
+     "y": {
+      "unit": "ns",
+      "min": 0.0,
+      "max": 47.1289
+     },
+     "depth": {
+      "unit": "m",
+      "min": 0.0,
+      "max": 2.3564,
+      "velocity_m_ns": 0.1
+     }
+    },
+    "detections": [
+     {
+      "id": 1,
+      "confidence": 0.6179,
+      "box_px": {
+       "x_min": 42.06,
+       "y_min": 79.45,
+       "x_max": 223.31,
+       "y_max": 224.0
+      },
+      "box_norm": {
+       "x_min": 0.18775,
+       "y_min": 0.35468,
+       "x_max": 0.99691,
+       "y_max": 1.0
+      },
+      "apex": {
+       "trace": 59.825,
+       "sample": 1133.8997,
+       "distance_m": 2.9913,
+       "twt_ns": 16.7155,
+       "depth_m": 0.8358
+      }
+     },
+     {
+      "id": 2,
+      "confidence": 0.4497,
+      "box_px": {
+       "x_min": 181.27,
+       "y_min": 0.04,
+       "x_max": 224.0,
+       "y_max": 40.5
+      },
+      "box_norm": {
+       "x_min": 0.80924,
+       "y_min": 0.00016,
+       "x_max": 1.0,
+       "y_max": 0.18081
+      },
+      "apex": {
+       "trace": 91.3666,
+       "sample": 0.5217,
+       "distance_m": 4.5683,
+       "twt_ns": 0.0077,
+       "depth_m": 0.0004
+      }
+     },
+     {
+      "id": 3,
+      "confidence": 0.2296,
+      "box_px": {
+       "x_min": 0.0,
+       "y_min": 135.41,
+       "x_max": 198.52,
+       "y_max": 224.0
+      },
+      "box_norm": {
+       "x_min": 0.0,
+       "y_min": 0.60452,
+       "x_max": 0.88625,
+       "y_max": 1.0
+      },
+      "apex": {
+       "trace": 44.7557,
+       "sample": 1932.6425,
+       "distance_m": 2.2378,
+       "twt_ns": 28.4902,
+       "depth_m": 1.4245
+      }
+     },
+     {
+      "id": 4,
+      "confidence": 0.1759,
+      "box_px": {
+       "x_min": 35.8,
+       "y_min": 0.95,
+       "x_max": 213.34,
+       "y_max": 163.46
+      },
+      "box_norm": {
+       "x_min": 0.15983,
+       "y_min": 0.00425,
+       "x_max": 0.9524,
+       "y_max": 0.72974
+      },
+      "apex": {
+       "trace": 56.1677,
+       "sample": 13.5746,
+       "distance_m": 2.8084,
+       "twt_ns": 0.2001,
+       "depth_m": 0.01
+      }
+     },
+     {
+      "id": 5,
+      "confidence": 0.1032,
+      "box_px": {
+       "x_min": 0.0,
+       "y_min": 0.0,
+       "x_max": 69.42,
+       "y_max": 95.21
+      },
+      "box_norm": {
+       "x_min": 0.0,
+       "y_min": 0.0,
+       "x_max": 0.30992,
+       "y_max": 0.42506
+      },
+      "apex": {
+       "trace": 15.651,
+       "sample": 0.0,
+       "distance_m": 0.7825,
+       "twt_ns": 0.0,
+       "depth_m": 0.0
+      }
+     }
+    ],
+    "warnings": [
+     "Depth uses a constant velocity and is approximate."
+    ]
+   }
+  },
+  {
+   "id": "upload mendeley_utility_0028.jpg",
+   "response": {
+    "api_version": "1.1.1",
+    "mode": "detector",
+    "model": {
+     "repo": "hectorvh/gpradar-hyperbola-yolo",
+     "revision": "test"
+    },
+    "input": {
+     "kind": "image",
+     "filename": "mendeley_utility_0028.jpg",
+     "width_px": 224,
+     "height_px": 224,
+     "n_traces": 224,
+     "n_samples": 224
+    },
+    "metadata": {
+     "frequency_mhz": {
+      "value": 400.0,
+      "source": "default"
+     },
+     "time_window_ns": {
+      "value": null,
+      "source": "default"
+     },
+     "trace_spacing_m": {
+      "value": null,
+      "source": "default"
+     },
+     "velocity_m_ns": {
+      "value": 0.1,
+      "source": "default"
+     }
+    },
+    "images": {
+     "processed_png": "0f8ace75362b5b2a3dd2bea24498717b3180ce955dae92f6032b78080c021a53"
+    },
+    "axes": {
+     "x": {
+      "unit": "trace",
+      "min": 0.0,
+      "max": 224.0
+     },
+     "y": {
+      "unit": "sample",
+      "min": 0.0,
+      "max": 224.0
+     },
+     "depth": null
+    },
+    "detections": [
+     {
+      "id": 1,
+      "confidence": 0.4242,
+      "box_px": {
+       "x_min": 37.39,
+       "y_min": 0.24,
+       "x_max": 223.86,
+       "y_max": 134.5
+      },
+      "box_norm": {
+       "x_min": 0.16691,
+       "y_min": 0.00105,
+       "x_max": 0.99939,
+       "y_max": 0.60043
+      },
+      "apex": {
+       "trace": 130.6253,
+       "sample": 0.236
+      }
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "id": "upload mendeley_void_0045.jpg",
+   "response": {
+    "api_version": "1.1.1",
+    "mode": "detector",
+    "model": {
+     "repo": "hectorvh/gpradar-hyperbola-yolo",
+     "revision": "test"
+    },
+    "input": {
+     "kind": "image",
+     "filename": "mendeley_void_0045.jpg",
+     "width_px": 332,
+     "height_px": 227,
+     "n_traces": 332,
+     "n_samples": 227
+    },
+    "metadata": {
+     "frequency_mhz": {
+      "value": 400.0,
+      "source": "default"
+     },
+     "time_window_ns": {
+      "value": null,
+      "source": "default"
+     },
+     "trace_spacing_m": {
+      "value": null,
+      "source": "default"
+     },
+     "velocity_m_ns": {
+      "value": 0.1,
+      "source": "default"
+     }
+    },
+    "images": {
+     "processed_png": "64924d1cc8383d7c36ae3551259778ffdce5697b2cc584473346dd441153706b"
+    },
+    "axes": {
+     "x": {
+      "unit": "trace",
+      "min": 0.0,
+      "max": 332.0
+     },
+     "y": {
+      "unit": "sample",
+      "min": 0.0,
+      "max": 227.0
+     },
+     "depth": null
+    },
+    "detections": [
+     {
+      "id": 1,
+      "confidence": 0.6177,
+      "box_px": {
+       "x_min": 62.17,
+       "y_min": 49.16,
+       "x_max": 330.75,
+       "y_max": 221.39
+      },
+      "box_norm": {
+       "x_min": 0.18727,
+       "y_min": 0.21655,
+       "x_max": 0.99625,
+       "y_max": 0.97529
+      },
+      "apex": {
+       "trace": 196.4644,
+       "sample": 49.1574
+      }
+     },
+     {
+      "id": 2,
+      "confidence": 0.0945,
+      "box_px": {
+       "x_min": 0.25,
+       "y_min": 33.25,
+       "x_max": 44.54,
+       "y_max": 200.94
+      },
+      "box_norm": {
+       "x_min": 0.00077,
+       "y_min": 0.14649,
+       "x_max": 0.13417,
+       "y_max": 0.88519
+      },
+      "apex": {
+       "trace": 22.3993,
+       "sample": 33.2542
+      }
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "id": "upload scan.out full",
+   "response": {
+    "api_version": "1.1.1",
+    "mode": "full",
+    "model": {
+     "repo": "hectorvh/gpradar-hyperbola-yolo",
+     "revision": "test"
+    },
+    "input": {
+     "kind": "gprmax",
+     "filename": "scan.out",
+     "width_px": 224,
+     "height_px": 224,
+     "n_traces": 64,
+     "n_samples": 512
+    },
+    "metadata": {
+     "frequency_mhz": {
+      "value": 400.0,
+      "source": "default"
+     },
+     "time_window_ns": {
+      "value": 51.2,
+      "source": "file"
+     },
+     "trace_spacing_m": {
+      "value": 0.050000000000000044,
+      "source": "file"
+     },
+     "velocity_m_ns": {
+      "value": 0.1,
+      "source": "default"
+     }
+    },
+    "images": {
+     "raw_png": "dcc46255a839b9e1be67161eaf5c37ea80cc11da4e0e9d72388ee29037b4ae0a",
+     "processed_png": "70339e83cb7464c8e10d422ed15887ca14b466755416645d0b0c723ad10e5b92"
+    },
+    "axes": {
+     "x": {
+      "unit": "m",
+      "min": 0.0,
+      "max": 3.2
+     },
+     "y": {
+      "unit": "ns",
+      "min": 0.0,
+      "max": 51.2
+     },
+     "depth": {
+      "unit": "m",
+      "min": 0.0,
+      "max": 2.56,
+      "velocity_m_ns": 0.1
+     }
+    },
+    "detections": [
+     {
+      "id": 1,
+      "confidence": 0.1785,
+      "box_px": {
+       "x_min": 40.17,
+       "y_min": 108.8,
+       "x_max": 223.34,
+       "y_max": 224.0
+      },
+      "box_norm": {
+       "x_min": 0.17935,
+       "y_min": 0.48571,
+       "x_max": 0.99704,
+       "y_max": 1.0
+      },
+      "apex": {
+       "trace": 37.6443,
+       "sample": 248.6823,
+       "distance_m": 1.8822,
+       "twt_ns": 24.8682,
+       "depth_m": 1.2434
+      }
+     }
+    ],
+    "warnings": [
+     "Depth uses a constant velocity and is approximate."
+    ]
+   }
+  },
+  {
+   "id": "upload scan.out detector",
+   "response": {
+    "api_version": "1.1.1",
+    "mode": "detector",
+    "model": {
+     "repo": "hectorvh/gpradar-hyperbola-yolo",
+     "revision": "test"
+    },
+    "input": {
+     "kind": "gprmax",
+     "filename": "scan.out",
+     "width_px": 224,
+     "height_px": 224,
+     "n_traces": 64,
+     "n_samples": 512
+    },
+    "metadata": {
+     "frequency_mhz": {
+      "value": 400.0,
+      "source": "default"
+     },
+     "time_window_ns": {
+      "value": 51.2,
+      "source": "file"
+     },
+     "trace_spacing_m": {
+      "value": 0.050000000000000044,
+      "source": "file"
+     },
+     "velocity_m_ns": {
+      "value": 0.1,
+      "source": "default"
+     }
+    },
+    "images": {
+     "processed_png": "dcc46255a839b9e1be67161eaf5c37ea80cc11da4e0e9d72388ee29037b4ae0a"
+    },
+    "axes": {
+     "x": {
+      "unit": "m",
+      "min": 0.0,
+      "max": 3.2
+     },
+     "y": {
+      "unit": "ns",
+      "min": 0.0,
+      "max": 51.2
+     },
+     "depth": {
+      "unit": "m",
+      "min": 0.0,
+      "max": 2.56,
+      "velocity_m_ns": 0.1
+     }
+    },
+    "detections": [
+     {
+      "id": 1,
+      "confidence": 0.0712,
+      "box_px": {
+       "x_min": 65.97,
+       "y_min": 126.32,
+       "x_max": 224.0,
+       "y_max": 223.57
+      },
+      "box_norm": {
+       "x_min": 0.29453,
+       "y_min": 0.56392,
+       "x_max": 1.0,
+       "y_max": 0.99808
+      },
+      "apex": {
+       "trace": 41.425,
+       "sample": 288.7264,
+       "distance_m": 2.0712,
+       "twt_ns": 28.8726,
+       "depth_m": 1.4436
+      }
+     },
+     {
+      "id": 2,
+      "confidence": 0.0519,
+      "box_px": {
+       "x_min": 0.0,
+       "y_min": 114.75,
+       "x_max": 185.94,
+       "y_max": 224.0
+      },
+      "box_norm": {
+       "x_min": 0.0,
+       "y_min": 0.5123,
+       "x_max": 0.83009,
+       "y_max": 1.0
+      },
+      "apex": {
+       "trace": 26.5629,
+       "sample": 262.2953,
+       "distance_m": 1.3281,
+       "twt_ns": 26.2295,
+       "depth_m": 1.3115
+      }
+     }
+    ],
+    "warnings": [
+     "raw data without preprocessing; detections will be poor",
+     "Depth uses a constant velocity and is approximate."
+    ]
+   }
+  }
+ ]
+}

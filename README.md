@@ -8,13 +8,16 @@
 [![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](Dockerfile)
 [![Model on Hugging Face](https://img.shields.io/badge/model-Hugging%20Face-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/hectorvh/gpradar-hyperbola-yolo)
 [![Live demo](https://img.shields.io/website?url=https%3A%2F%2Fgpradar.hectorvh.com&label=live%20demo&up_message=online&down_message=offline)](https://gpradar.hectorvh.com)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24339819.svg)](https://doi.org/10.5281/zenodo.24339819)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24339818.svg)](https://doi.org/10.5281/zenodo.24339818)
 
 A small web service that finds hyperbolas (buried pipes, voids, rocks) in
 ground-penetrating radar (GPR) B-scans. You send it a B-scan image or a gprMax
 simulation output. It runs the GPRadar processing chain and a YOLO11n detector
 (ONNX, CPU only), then returns the boxes with their apex position, in traces and
 samples and, when the scan's metadata allows, in metres, nanoseconds and approximate depth.
+When the trace spacing and time window are known, each detection also gets a
+buried circle fitted to its hyperbola (position, top depth, radius), and the
+record is migrated as a check of the velocity.
 
 It is the backend of the GPRadar demo, live at <https://gpradar.hectorvh.com>
 (web interface: [hectorvh/GPRadar-UI](https://github.com/hectorvh/GPRadar-UI)).
@@ -92,31 +95,139 @@ the repository, revision and SHA-256 of the model it loaded.
 | Method | Path | |
 |---|---|---|
 | GET | `/health` | `{status, api_version, model: {repo, file, revision, sha256}}` |
-| GET | `/samples` | the demo samples: `[{id, name, kind, default_mode, citation, description}]` |
-| POST | `/run` | multipart form: `file` **or** `sample_id`, `mode` (`full` / `detector`), `metadata` (JSON string) |
+| GET | `/samples` | the demo samples: `[{id, name, kind, default_mode, citation, description, metadata}]` |
+| POST | `/run` | multipart form: `file` **or** `sample_id`, `mode` (`full` / `detector`), `metadata` (JSON string), and (2.0.0) `steps`, `gain_method`, `sec_attenuation_db_m`, `sec_max_gain_db`, `sec_power`, `migrate` |
 
 `file` can be PNG, JPEG or a gprMax HDF5 output (`.out` / `.h5`). The server checks
 the file type from its first bytes and ignores the file name.
-`metadata` fields, all optional: `frequency_mhz` (10-3000), `time_window_ns`
-(1-5000), `trace_spacing_m` (0.001-5), `velocity_m_ns` (0.01-0.3); out of range
-gives 422. Each field resolves user → file → default and the response says
-which (`source`). Defaults: 400 MHz, 0.10 m/ns; the time window and trace
-spacing have no default, so the axes of a plain image stay in traces and samples.
 
-The response contains every detection with confidence ≥ 0.05, so the UI can filter
+**Metadata.** `metadata` fields, all optional: `frequency_mhz` (10-3000),
+`time_window_ns` (1-5000), `trace_spacing_m` (0.001-5), `velocity_m_ns`
+(0.01-0.3), `eps_r` (1-81), `tx_rx_offset_m` (0-2); out of range gives 422.
+Each field resolves user → file → sample → default and the response says which
+(`source`: `user`, `file`, `sample` or `default`). `file` is what the uploaded
+or bundled file records (gprMax: time window, trace spacing, frequency and the
+Tx-Rx offset from the antenna positions). `sample` is the bundled sample's
+`metadata` from `GET /samples`, which only fills gaps the file leaves and may
+be assumed (its `note` says so; an "assumed" note is also a warning).
+Defaults: 400 MHz, 0.10 m/ns, offset 0; the time window and trace spacing have
+no default, so the axes of a plain image stay in traces and samples.
+`eps_r` and `velocity_m_ns` are one value seen two ways (v = c / sqrt(eps_r)):
+send either, and both come back with the same `source`. Sending both is a 422
+if they differ by more than 1 %. When a value you send replaces the file's or
+the sample's, a warning says so.
+
+**Processing choices** (`full` mode only). `steps` is a JSON array of step
+names from `time_zero`, `dewow`, `background`, `bandpass`, `gain`; missing means
+all of them (the 1.1 chain, bit for bit). They always run in that order,
+whatever the order sent. Images never run `time_zero`. `gain_method` is `agc`
+(default) or `sec`; SEC uses the resolved velocity and `sec_attenuation_db_m`
+(0-100, default 2), `sec_max_gain_db` (0-120, default 60) and `sec_power`
+(0-2, default 1). SEC gives the warning "The detector was trained on
+AGC-style images; SEC was validated on few scenes." Settings that do not apply (gain fields without `gain` in `steps`,
+SEC fields with AGC, steps in `detector` mode) are ignored with a warning. An
+unknown step, a `steps` value that is not a JSON array, or a value out of range
+is a 400 `bad_request`.
+
+**Migration.** `migrate` (`true` / `false`; default true when the trace spacing
+and time window are known) runs Stolt migration after detection, on the
+full-resolution record: the same steps up to band-pass, migration at the
+resolved velocity, then the same gain. It gives `images.migrated_png` (same
+8-bit scaling and size rule as `processed_png`, so the same `box_norm` boxes
+fit it) and `circle.migrated_focus` (where each box's energy collapsed to,
+`x_m` and `depth_m`). It assumes one constant velocity and zero Tx-Rx offset
+(a warning says so) and never changes the detections. It is skipped with a
+warning when trace spacing or time window is unknown, on images in `detector`
+mode, and for a record over `MIGRATE_MAX_ELEMENTS` (default 500,000 samples x
+traces), with "migration skipped: record too large for migration (N values,
+limit 500000)"; then `migrated_png` is null and detections and circles are
+unchanged. Focus depths are measured from the same transmission time as the
+circle, so `migrated_focus.depth_m` and `circle.top_depth_m` compare directly
+(on the gprMax sample 0.989 m against 0.978 m).
+
+**Response.** It contains every detection with confidence ≥ 0.05, so the UI can filter
 by threshold without another request. The `processed_png` image is exactly what
 the model saw, and `box_px` is in its pixels. The apex is the top centre of a box:
 `twt_ns = y_min / height x time_window_ns`, `distance_m = x_centre_trace x trace_spacing_m`,
-`depth_m = velocity x twt_ns / 2` (approximate). Errors are
-`{"error": {"code", "message"}}` with these codes: 400 `bad_request`, 413 `too_large`,
+`depth_m = velocity x twt_ns / 2` (approximate). The apex is not the target: a
+box cut by the image edge is not centred on its hyperbola (`distance_m` 2.99 m
+against `circle.x_m` 2.53 m on the gprMax sample), so place targets with
+`circle.x_m` and `circle.top_depth_m` when there is a circle.
+
+`processing` says what ran: `steps_available`, `steps_run`, `steps_skipped`
+(each `{name, reason}`: `not requested`, `no time zero for images` or `detector
+mode`) and `parameters` (`dewow_ns`, `band_low_hz`, `band_high_hz`,
+`gain_method`, `agc_ns`, `sec_attenuation_db_m`, `sec_max_gain_db`,
+`sec_power`; null for steps that did not run). `timings_ms` has `read`,
+`preprocess`, `inference`, `fit`, `migrate` and `total`.
+
+**Circles.** Each detection's `circle` is the buried circle that best explains
+its hyperbola (GPRadar `src/09a_hyperbola_fit.py`): picks along the hyperbola
+in the full-resolution record (never the 224 x 224 model image), then a robust
+least-squares fit at the resolved velocity, with the Tx-Rx offset. It is null
+when the trace spacing or time window is unknown (one warning), and for
+detections beyond the 30 most confident. `x_m` is measured from the first
+trace; depths are below the surface, from the moment of transmission.
+
+| Field | |
+|---|---|
+| `x_m`, `top_depth_m`, `centre_depth_m`, `radius_m` | the circle, in metres; `x_m` and `top_depth_m` are the reliable ones |
+| `x_std_m`, `centre_depth_std_m`, `radius_std_m` | 1-sigma from the pick scatter (not model error) |
+| `rms_ns`, `n_picks` | fit residual and number of picks |
+| `velocity_m_ns` | the velocity used (from `eps_r` / `velocity_m_ns`) |
+| `fitted_velocity_m_ns` | the velocity a free fit of the same hyperbola prefers: a check on the one used |
+| `status` | `ok`, `poor_fit`, `radius_unresolved` or `too_few_picks` |
+| `reason` | which rule set the status, in a few words; null for `ok` |
+| `migrated_focus` | `{x_m, depth_m}` after migration, or null |
+
+`status`: `poor_fit` when the RMS is above a quarter of the centre period or
+the top sits on the surface bound; `radius_unresolved` when the radius
+uncertainty is larger than the radius, the radius is wider than half the box,
+or the centre is below the record (position and top may still be fine);
+`too_few_picks` below 5 picks (values null). Limits: one constant velocity;
+the radius is the least reliable value (on the gprMax sample 0.30 m fitted
+against 0.21 m true, while position and top are within 1 mm); images have no
+time-zero reference, so the top of the image counts as transmission and image
+depths may be offset (a warning says so); in `detector` mode on a gprMax file
+the circles use the unprocessed record (a warning says so).
+
+A detection with a circle, from the gprMax sample (`sample_id` only):
+
+```json
+{
+  "id": 1,
+  "confidence": 0.6179,
+  "box_px": {"x_min": 42.06, "y_min": 79.45, "x_max": 223.31, "y_max": 224.0},
+  "box_norm": {"x_min": 0.18775, "y_min": 0.35468, "x_max": 0.99691, "y_max": 1.0},
+  "apex": {"trace": 59.825, "sample": 1133.8997, "distance_m": 2.9913, "twt_ns": 16.7155, "depth_m": 0.9215},
+  "circle": {
+    "x_m": 2.5256, "top_depth_m": 0.9775, "centre_depth_m": 1.2731, "radius_m": 0.2957,
+    "x_std_m": 0.0015, "centre_depth_std_m": 0.0055, "radius_std_m": 0.0045,
+    "rms_ns": 0.1286, "n_picks": 80,
+    "velocity_m_ns": 0.1103, "fitted_velocity_m_ns": 0.1103,
+    "status": "ok", "reason": null,
+    "migrated_focus": {"x_m": 2.5, "depth_m": 0.989}
+  }
+}
+```
+
+The true target there is at `x_m` 2.5249, top 0.9784 m, radius 0.2142 m.
+
+**Errors** are `{"error": {"code", "message"}}` with these codes: 400 `bad_request`, 413 `too_large`,
 415 `unsupported_type`, 422 `invalid_metadata`, 429 `rate_limited`, 503 `busy`,
 504 `timeout`. The interactive schema is at `/docs`.
+
+**Compatibility with 1.1.** Every 1.1 field is still in the response with the
+same name, type and meaning; `tests/test_golden.py` checks the values against
+API 1.1.1. Uploaded files give the 1.1 values. On the bundled samples, the
+sample metadata changes some: the Mendeley images get a 50 ns time axis and a
+depth axis, and the gprMax sample's depths use eps_r 7.393.
 
 **Modes.**
 - gprMax, `full` (default): time zero, dewow, mean-trace removal, band-pass,
   AGC (windows of three periods of the centre frequency) on the whole record,
   robust 8-bit scaling, then the resize rule below. The raw record is returned
-  too (`raw_png`, same resize).
+  too (`raw_png`, same resize). `steps` and `gain_method` change the chain.
 - gprMax, `detector`: robust 8-bit scaling, the same resize, and a warning.
 - image, `detector` (default): 8-bit grey (EXIF orientation applied; colour
   images are converted with a warning) straight to the model. JPEGs that the
@@ -125,7 +236,7 @@ the model saw, and `box_px` is in its pixels. The apex is the top centre of a bo
   warning says so). Smaller JPEGs decode exactly as in GPRadar 06f.
 - image, `full`: allowed with a warning. Pixels become `(v - 128) / 128`,
   `dt = time_window_ns / height` (default 50 ns), then dewow, background
-  removal, band-pass and AGC (no time zero).
+  removal, band-pass and AGC (no time zero), or the steps and gain chosen.
 
 **Resize rule for raw records (gprMax uploads and the bundled `.npz`).** The
 8-bit record image is resized to exactly **224 x 224** with Pillow bilinear
@@ -154,6 +265,7 @@ only: `box_px` stays in model-image pixels, and `box_norm` (0-1) is for drawing.
 | `MAX_RAW_MB` | 25 | gprMax upload limit |
 | `MAX_TRACES` / `MAX_SAMPLES` | 4000 / 4096 | array size guard |
 | `MAX_ARRAY_ELEMENTS` | 2,000,000 | samples x traces through the float chain (memory guard, see below) |
+| `MIGRATE_MAX_ELEMENTS` | 500,000 | samples x traces for migration; larger records are not migrated (warning) |
 | `MAX_PIXELS` | 12,000,000 | image pixel limit (Pillow `MAX_IMAGE_PIXELS` and our own check) |
 | `RUN_TIMEOUT_S` | 25 | hard limit per run (504) |
 | `MAX_CONCURRENT_RUNS` | 1 | semaphore; extra requests wait `QUEUE_WAIT_S` (2), then 503 |
@@ -203,7 +315,11 @@ The first 10 should return 200 and the rest 429, and the logs should show
 
 Measured peak memory (one process, including the test client's copy of the
 upload): largest allowed JPEG (12 MP colour) 185 MiB; 12 MP PNG (no draft)
-283 MiB; gprMax record at the 2M-value cap ~290 MiB.
+283 MiB; gprMax record at the 2M-value cap ~290 MiB. Migration pads the record
+to twice its size (a power of two) in complex numbers, so it has its own,
+lower limit, `MIGRATE_MAX_ELEMENTS` (500,000): at that limit it adds about
+150 MB at its peak (measured); at the 2M-value cap it would add about 585 MB,
+which does not fit in 512 MB.
 
 ## Run locally
 
@@ -228,9 +344,12 @@ python -m pytest
 ```
 
 If `model/best.onnx` (or the file at `MODEL_PATH`) is missing, the API tests use a
-tiny dummy ONNX model and the golden test is skipped. The golden test checks
+tiny dummy ONNX model and the golden tests are skipped. The golden test checks
 that the API reproduces the research code's boxes (`tests/fixtures/golden.json`):
-the same number of boxes at confidence ≥ 0.25, each with IoU ≥ 0.9. GitHub
+the same number of boxes at confidence ≥ 0.25, each with IoU ≥ 0.9. Two more
+golden tests check the circles on the three samples (`golden_circles.json`,
+1 mm) and that a 1.1-style request still gives the API 1.1.1 values
+(`golden_v1_1.json`). GitHub
 Actions runs `pytest` on every push. To run the golden test in CI too, set the
 repository variable `HF_REVISION`; CI then downloads the model at that commit.
 
@@ -262,16 +381,21 @@ app/
   model.py       ONNX session (loaded once), model info + SHA-256
   detect.py      letterbox, NMS, detect (vendored from GPRadar 06f) + tiling
   readers.py     file type by magic bytes; image -> uint8; gprMax / sample .npz -> GprScan
-  pipeline.py    input -> model image; the /run job
-  axes.py        metadata (file / user / default) and physical axes, apex
+  pipeline.py    input -> model image; processing choices; the /run job
+  fit.py         circles from detection boxes (vendored from GPRadar 09a)
+  migration.py   Stolt migration and focus points (vendored from GPRadar 09c)
+  axes.py        metadata (user / file / sample / default) and physical axes, apex
   schemas.py     Pydantic models of the responses
   ratelimit.py   per-IP token bucket
   gpr/           vendored from GPRadar (each file names its source and commit)
   samples/       manifest.json + demo files
-tests/           pytest; fixtures/golden.json
+tests/           pytest; fixtures/ (golden.json, golden_circles.json, golden_v1_1.json, circle_fixture.json)
 scripts/         smoke.py (calls /health and /run on each sample)
 ```
 
-The vendored code is copied from GPRadar at commit `1b052df`, and each file says
-which source file it came from. To update it, change GPRadar first and copy the
-code again. Do not edit the copies here.
+The vendored code is copied from GPRadar, and each file (or marked block) says
+which source file and commit it came from: `app/gpr/chain.py`, `loader.py`
+and `mala.py` at `1b052df`; `app/fit.py` (the circle fit) at GPRadar v2.0.0
+(`aa0fe4c`), and `app/gpr/preprocessing.py` and `app/migration.py` at the
+same commit. To update it, change GPRadar first and copy the code again. Do
+not edit the copies here.

@@ -50,7 +50,11 @@ if not log.handlers:
     log.addHandler(handler)
     log.propagate = False
 
-FORM_FIELDS = {"file", "sample_id", "mode", "metadata"}
+FORM_FIELDS = {
+    "file", "sample_id", "mode", "metadata",
+    # 2.0.0: processing steps, gain and migration (see pipeline.parse_processing_options).
+    "steps", "gain_method", "sec_attenuation_db_m", "sec_max_gain_db", "sec_power", "migrate",
+}
 MODES = ("full", "detector")
 CHUNK = 256 * 1024
 MULTIPART_OVERHEAD = 64 * 1024
@@ -157,6 +161,8 @@ def create_app(settings=None, model=None):
     log.setLevel(getattr(logging, settings.log_level.upper(), logging.INFO))
     configure_pillow(settings.max_pixels)
     manifest = load_manifest(settings.samples_dir)
+    for entry in manifest.values():
+        Sample.model_validate({key: value for key, value in entry.items() if key != "file"})  # fail at startup
     samples_root = Path(settings.samples_dir).resolve()
 
     @asynccontextmanager
@@ -271,7 +277,7 @@ def create_app(settings=None, model=None):
                 raise ApiError("bad_request", "expected a multipart/form-data body") from None
             unknown = set(form.keys()) - FORM_FIELDS
             if unknown:
-                raise ApiError("bad_request", "unknown form field(s); allowed: file, sample_id, mode, metadata")
+                raise ApiError("bad_request", f"unknown form field(s); allowed: {', '.join(sorted(FORM_FIELDS))}")
 
             upload = form.get("file")
             sample_id = form.get("sample_id")
@@ -292,10 +298,12 @@ def create_app(settings=None, model=None):
             if metadata_text is not None and not isinstance(metadata_text, str):
                 raise ApiError("invalid_metadata", "metadata must be a JSON string")
             user_meta = parse_metadata(metadata_text, settings.max_metadata_chars)
+            options = pipeline.parse_processing_options(form)
 
             if upload is not None:
                 tmp_path = await _save_upload(upload, settings)
                 job_path, filename, default_mode, allow_npz = tmp_path, _safe_filename(upload.filename), None, False
+                sample_meta = None
             else:
                 entry = manifest.get(str(sample_id))
                 if entry is None:
@@ -304,12 +312,13 @@ def create_app(settings=None, model=None):
                 if samples_root not in job_path.parents:
                     raise ApiError("bad_request", "unknown sample_id")
                 filename, default_mode, allow_npz = entry["file"], entry["default_mode"], True
+                sample_meta = entry.get("metadata")
 
             def job():
                 try:
                     return pipeline.run_job(
                         job_path, settings, state.model, mode, user_meta, filename, run_id,
-                        default_mode=default_mode, allow_npz=allow_npz,
+                        default_mode=default_mode, allow_npz=allow_npz, sample_meta=sample_meta, options=options,
                     )
                 finally:
                     if tmp_path is not None:
@@ -355,9 +364,9 @@ def create_app(settings=None, model=None):
         t = result["timings_ms"]
         log.info(
             "run_id=%s status=200 kind=%s mode=%s size=%s read_ms=%.0f preprocess_ms=%.0f "
-            "inference_ms=%.0f total_ms=%.0f",
+            "inference_ms=%.0f fit_ms=%.0f migrate_ms=%.0f total_ms=%.0f",
             run_id, result["input"]["kind"], result["mode"], size,
-            t["read"], t["preprocess"], t["inference"], t["total"],
+            t["read"], t["preprocess"], t["inference"], t["fit"], t["migrate"], t["total"],
         )
         return JSONResponse(RunResponse.model_validate(result).model_dump(exclude_unset=True))
 

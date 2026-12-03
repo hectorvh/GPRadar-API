@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-API_VERSION = "1.1.1"
+API_VERSION = "2.0.0"
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLES_DIR = Path(__file__).resolve().parent / "samples"
 MB = 1024 * 1024
@@ -47,6 +47,11 @@ class Settings:
     # table: a 4096 x 4000 record would need well over 512 MB in the chain
     # (measured: 4M values peak ~450 MB, 2M values ~290 MB).
     max_array_elements: int = 2_000_000
+    # MIGRATE_MAX_ELEMENTS: samples x traces for migration. Stolt pads the record
+    # to twice its size (a power of two) in complex numbers: at the 2M-value cap
+    # it adds ~585 MB at its peak, which does not fit in 512 MB. Above this
+    # limit migration is skipped with a warning; detection and circles still run.
+    migrate_max_elements: int = 500_000
     max_metadata_chars: int = 2_000
 
     run_timeout_s: float = 25.0  # RUN_TIMEOUT_S
@@ -94,6 +99,7 @@ def load_settings():
         max_samples=int(_env("MAX_SAMPLES", base.max_samples)),
         max_pixels=int(_env("MAX_PIXELS", base.max_pixels)),
         max_array_elements=int(_env("MAX_ARRAY_ELEMENTS", base.max_array_elements)),
+        migrate_max_elements=int(_env("MIGRATE_MAX_ELEMENTS", base.migrate_max_elements)),
         run_timeout_s=float(_env("RUN_TIMEOUT_S", base.run_timeout_s)),
         max_concurrent_runs=int(_env("MAX_CONCURRENT_RUNS", base.max_concurrent_runs)),
         queue_wait_s=float(_env("QUEUE_WAIT_S", base.queue_wait_s)),

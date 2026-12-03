@@ -65,3 +65,190 @@ def test_mendeley_sample_detects_the_known_hyperbola(golden_client):
         and iou(truth, [d["box_px"][k] for k in ("x_min", "y_min", "x_max", "y_max")]) >= 0.5
     ]
     assert hits
+
+
+# --- golden circles: the fit on the three samples -------------------------------------
+#
+# tests/fixtures/golden_circles.json holds, per sample, each detection's
+# confidence and circle (x_m, top_depth_m, radius_m, status), from the default
+# request (sample_id only) with the real best.onnx. Made with this snippet, run
+# from the repo root with MODEL_PATH set:
+#
+#     import hashlib, json, os
+#     from pathlib import Path
+#     from fastapi.testclient import TestClient
+#     from app.config import Settings
+#     from app.main import create_app
+#     from tests.test_golden import CIRCLE_FIELDS, GOLDEN
+#     model = Path(os.environ["MODEL_PATH"])
+#     out = {"model_sha256": hashlib.sha256(model.read_bytes()).hexdigest(), "samples": []}
+#     with TestClient(create_app(Settings(model_path=model))) as client:
+#         for sample in GOLDEN["samples"]:
+#             body = client.post("/run", data={"sample_id": sample["id"]}).json()
+#             out["samples"].append({"id": sample["id"], "detections": [
+#                 {"id": d["id"], "confidence": d["confidence"],
+#                  "circle": d["circle"] and {k: d["circle"][k] for k in CIRCLE_FIELDS}}
+#                 for d in body["detections"]]})
+#     Path("tests/fixtures/golden_circles.json").write_text(json.dumps(out, indent=1) + "\n")
+
+GOLDEN_CIRCLES = json.loads((Path(__file__).parent / "fixtures" / "golden_circles.json").read_text(encoding="utf-8"))
+CIRCLE_FIELDS = ("x_m", "top_depth_m", "radius_m", "status")
+CIRCLE_TOL_M = 1e-3
+
+
+@pytest.mark.parametrize("sample", GOLDEN_CIRCLES["samples"], ids=[s["id"] for s in GOLDEN_CIRCLES["samples"]])
+def test_golden_circles(golden_client, sample):
+    assert GOLDEN_CIRCLES["model_sha256"] == GOLDEN["model_sha256"]
+    body = golden_client.post("/run", data={"sample_id": sample["id"]}).json()
+    got = body["detections"]
+    assert [(d["id"], d["confidence"]) for d in got] == [(d["id"], d["confidence"]) for d in sample["detections"]]
+    for have, want in zip(got, sample["detections"]):
+        if want["circle"] is None:
+            assert have["circle"] is None, f"detection {want['id']}"
+            continue
+        circle = have["circle"]
+        assert circle is not None, f"detection {want['id']}"
+        assert circle["status"] == want["circle"]["status"], f"detection {want['id']}"
+        for name in ("x_m", "top_depth_m", "radius_m"):
+            if want["circle"][name] is None:
+                assert circle[name] is None, f"detection {want['id']} {name}"
+            else:
+                assert circle[name] == pytest.approx(want["circle"][name], abs=CIRCLE_TOL_M), (
+                    f"detection {want['id']} {name}"
+                )
+
+
+# --- the 1.1 contract: a 1.1-style request gives the 1.1 values ----------------------
+#
+# tests/fixtures/golden_v1_1.json holds the responses of API 1.1.1 (commit
+# 4c8e632) to the requests in V1_1_CASES, made with the real best.onnx: run_id
+# and timings_ms dropped (they change every run), images stored as the SHA-256
+# of their base64 text. The 1.1.1 tree was exported with `git archive 4c8e632`
+# and run with this snippet; the request files come from v1_1_request in this
+# (2.0) tree, written to a folder first:
+#
+#     # in this repo: python -c "from tests.test_golden import dump_v1_1_requests; dump_v1_1_requests('/tmp/req')"
+#     # in the 1.1.1 tree, MODEL_PATH set:
+#     import hashlib, json, os
+#     from pathlib import Path
+#     from fastapi.testclient import TestClient
+#     from app.config import Settings
+#     from app.main import create_app
+#     folder = Path("/tmp/req"); cases = json.loads((folder / "cases.json").read_text())
+#     model = Path(os.environ["MODEL_PATH"])
+#     out = {"api_version": "1.1.1", "commit": "4c8e632",
+#            "model_sha256": hashlib.sha256(model.read_bytes()).hexdigest(), "cases": []}
+#     # model_revision as conftest.make_client sets it, so model.revision compares equal.
+#     with TestClient(create_app(Settings(model_path=model, model_revision="test"))) as client:
+#         for case in cases:
+#             files = case["file"] and {"file": (case["file"], (folder / case["file"]).read_bytes(),
+#                                                "application/octet-stream")}
+#             body = client.post("/run", data=case["data"], files=files or None).json()
+#             body.pop("run_id"); body.pop("timings_ms")
+#             body["images"] = {k: hashlib.sha256(v.encode()).hexdigest() for k, v in body["images"].items()}
+#             out["cases"].append({"id": case["id"], "response": body})
+#     Path(".../GPRadar-API/tests/fixtures/golden_v1_1.json").write_text(json.dumps(out, indent=1) + "\n")
+
+V1_1_CASES = [
+    {"id": "sample mendeley_utility_0028", "data": {"sample_id": "mendeley_utility_0028"}, "file": None},
+    {"id": "sample mendeley_void_0045", "data": {"sample_id": "mendeley_void_0045"}, "file": None},
+    {"id": "sample gprmax_field_400mhz_seed182", "data": {"sample_id": "gprmax_field_400mhz_seed182"}, "file": None},
+    {"id": "upload mendeley_utility_0028.jpg", "data": {}, "file": "mendeley_utility_0028.jpg"},
+    {"id": "upload mendeley_void_0045.jpg", "data": {}, "file": "mendeley_void_0045.jpg"},
+    # tests.test_api.gprmax_bytes: a synthetic merged B-scan with no source position
+    # (so no offset) and no frequency.
+    {"id": "upload scan.out full", "data": {}, "file": "scan.out"},
+    {"id": "upload scan.out detector", "data": {"mode": "detector"}, "file": "scan.out"},
+]
+GOLDEN_V1_1 = json.loads((Path(__file__).parent / "fixtures" / "golden_v1_1.json").read_text(encoding="utf-8"))
+SAMPLES_DIR = Path(__file__).resolve().parents[1] / "app" / "samples"
+
+
+def v1_1_file_bytes(name, tmp_path):
+    if name == "scan.out":
+        from tests.test_api import gprmax_bytes
+
+        return gprmax_bytes(tmp_path)
+    return (SAMPLES_DIR / name).read_bytes()
+
+
+def dump_v1_1_requests(folder):
+    """Write V1_1_CASES (cases.json) and their upload files to ``folder``, for the 1.1.1 run."""
+
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in {case["file"] for case in V1_1_CASES if case["file"]}:
+        (folder / name).write_bytes(v1_1_file_bytes(name, folder))
+    (folder / "cases.json").write_text(json.dumps(V1_1_CASES, indent=1))
+
+
+# Values that changed on purpose in 2.0 for sample runs: the manifest's metadata
+# (source "sample") fills what the file leaves open (A3). Path -> new value; "*"
+# stands for every detection. Everything else in the 1.1 response must be equal.
+def v1_1_sample_changes(case_id, old):
+    if case_id in ("sample mendeley_utility_0028", "sample mendeley_void_0045"):
+        # Assumed 400 MHz and 50 ns: a time axis and a depth axis at the default velocity.
+        return {
+            "metadata.frequency_mhz.source": "sample",
+            "metadata.time_window_ns": {"value": 50.0, "source": "sample"},
+            "axes.y": {"unit": "ns", "min": 0.0, "max": 50.0},
+            "axes.depth": {"unit": "m", "min": 0.0, "max": 2.5, "velocity_m_ns": 0.1},
+        }
+    if case_id == "sample gprmax_field_400mhz_seed182":
+        # eps_r 7.393 from the manifest: velocity c / sqrt(7.393) instead of the 0.1 default.
+        velocity = 0.299792458 / 7.393**0.5
+        window = old["axes"]["y"]["max"]
+        changes = {
+            "metadata.velocity_m_ns": {"value": pytest.approx(velocity), "source": "sample"},
+            "axes.depth": {"unit": "m", "min": 0.0, "max": pytest.approx(velocity * window / 2, abs=1e-4),
+                           "velocity_m_ns": pytest.approx(velocity)},
+        }
+        for index, detection in enumerate(old["detections"]):
+            changes[f"detections.{index}.apex.depth_m"] = pytest.approx(
+                velocity * detection["apex"]["twt_ns"] / 2, abs=1e-4
+            )
+        return changes
+    return {}
+
+
+def _compare_v1_1(old, new, changes, path=""):
+    if path in changes:
+        assert new == changes[path], path
+        return
+    if isinstance(old, dict):
+        for key, value in old.items():
+            sub = f"{path}.{key}" if path else key
+            assert key in new, f"2.0 lost the 1.1 field {sub}"
+            _compare_v1_1(value, new[key], changes, sub)
+    elif isinstance(old, list) and path == "warnings":
+        # The 1.1 warnings are all still there, in their order; 2.0 may add others.
+        remaining = iter(new)
+        assert all(any(w == n for n in remaining) for w in old), (old, new)
+    elif isinstance(old, list):
+        assert len(new) == len(old), path
+        for index, (a, b) in enumerate(zip(old, new)):
+            _compare_v1_1(a, b, changes, f"{path}.{index}")
+    else:
+        assert new == old, f"{path}: 1.1 gave {old!r}, 2.0 gives {new!r}"
+
+
+@pytest.mark.parametrize("case", V1_1_CASES, ids=[c["id"] for c in V1_1_CASES])
+def test_v1_1_request_returns_the_v1_1_values(golden_client, case, tmp_path):
+    import hashlib
+
+    assert GOLDEN_V1_1["model_sha256"] == GOLDEN["model_sha256"]
+    (stored,) = [c["response"] for c in GOLDEN_V1_1["cases"] if c["id"] == case["id"]]
+    files = None
+    if case["file"]:
+        files = {"file": (case["file"], v1_1_file_bytes(case["file"], tmp_path), "application/octet-stream")}
+    response = golden_client.post("/run", data=case["data"], files=files)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert {"run_id", "timings_ms"} <= set(body)
+    assert {"read", "preprocess", "inference", "total"} <= set(body["timings_ms"])
+    assert body["api_version"] == "2.0.0"  # the one 1.1 value that must change
+    body["images"] = {
+        key: (value and hashlib.sha256(value.encode()).hexdigest()) for key, value in body["images"].items()
+    }
+    old = {key: value for key, value in stored.items() if key != "api_version"}
+    _compare_v1_1(old, body, v1_1_sample_changes(case["id"], stored))

@@ -1,9 +1,10 @@
 import numpy as np
+import pytest
 
 from app.gpr.chain import process_scene_array
 from app.gpr.loader import GprScan, GprSource
 from app.config import SAMPLES_DIR, Settings
-from app.pipeline import WARN_IMAGE_FULL, chain_to_uint8, prepare
+from app.pipeline import WARN_IMAGE_FULL, chain_to_uint8, file_metadata, prepare, tx_rx_offset_m
 from app.readers import ImageInput, ScanInput, read_scan_npz
 
 DT = 0.1e-9  # 0.1 ns
@@ -100,3 +101,54 @@ def test_long_record_is_squeezed_to_224_square_not_tiled():
     assert prepared.model_image.shape == (224, 224)
     assert prepared.n_traces == 1024
 
+
+
+# --- eps_r / velocity pair and the antenna offset ---------------------------------
+
+
+def test_resolve_derives_the_velocity_from_a_file_eps_r():
+    from app.axes import C_M_NS, resolve
+
+    warnings = []
+    meta = resolve({"eps_r": 6.25}, {}, warnings)
+    assert meta["velocity_m_ns"] == {"value": pytest.approx(C_M_NS / 2.5), "source": "file"}
+    assert meta["eps_r"] == {"value": pytest.approx(6.25), "source": "file"}
+    assert warnings == []
+
+
+def test_resolve_user_eps_r_beats_a_file_velocity_and_warns():
+    from app.axes import C_M_NS, resolve
+
+    warnings = []
+    meta = resolve({"velocity_m_ns": 0.1}, {"eps_r": 4.0}, warnings)
+    assert meta["velocity_m_ns"] == {"value": pytest.approx(C_M_NS / 2), "source": "user"}
+    assert meta["eps_r"]["source"] == "user"
+    assert any(w.startswith("eps_r: the value sent (4) replaced the file's") for w in warnings)
+
+
+def test_resolve_returns_every_field_in_order():
+    from app.axes import FIELDS, resolve
+
+    assert tuple(resolve({}, {}, [])) == FIELDS
+
+
+def test_npz_sample_records_the_offset_from_its_scene():
+    path = SAMPLES_DIR / "gprmax_field_400mhz_seed182.npz"
+    scan = read_scan_npz(path, Settings()).scan
+    assert tx_rx_offset_m(scan) == 0.1625
+    assert file_metadata(read_scan_npz(path, Settings()))["tx_rx_offset_m"] == 0.1625
+
+
+def test_offset_is_unknown_without_a_source_position():
+    assert tx_rx_offset_m(scan_input(synthetic_bscan()).scan) == 0.0  # source at the receiver
+    positions = np.zeros((4, 3))
+    unknown = GprSource("", None, None, None, None, None, FREQ, positions[0] * np.nan, positions * np.nan)
+    assert tx_rx_offset_m(GprScan(np.zeros((64, 4)), DT, SPACING, FREQ, unknown, "Ez", positions)) is None
+
+
+def test_offset_that_changes_between_traces_is_not_used():
+    rx = np.zeros((4, 3))
+    rx[:, 0] = SPACING * np.arange(4)
+    tx = np.zeros((4, 3))  # the source stays put while the receiver moves
+    source = GprSource("", None, None, None, None, None, FREQ, tx[0], tx)
+    assert tx_rx_offset_m(GprScan(np.zeros((64, 4)), DT, SPACING, FREQ, source, "Ez", rx)) is None

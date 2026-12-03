@@ -1,0 +1,104 @@
+{
+ "case": {
+  "n_samples": 400,
+  "n_traces": 61,
+  "dt_ns": 0.05,
+  "trace_spacing_m": 0.02,
+  "frequency_mhz": 800.0,
+  "eps_r": 6.25,
+  "offset_m": 0.06,
+  "x0_m": 0.6,
+  "top_depth_m": 0.25,
+  "radius_m": 0.05,
+  "transmit_ns": 2.0,
+  "direct_amplitude": 1.0,
+  "target_amplitude": 0.4,
+  "boxes": [
+   [
+    15.0,
+    108.0,
+    46.0,
+    185.0
+   ],
+   [
+    50.0,
+    300.0,
+    52.0,
+    320.0
+   ]
+  ]
+ },
+ "data_sum": 6.561637344582039e-11,
+ "data_abs_sum": 1167.7658216672644,
+ "time_reference_ns": 2.0000585935221062,
+ "rows": [
+  {
+   "x0_m": 0.6,
+   "top_depth_m": 0.24991479013411352,
+   "centre_depth_m": 0.29977964899536863,
+   "radius_m": 0.04986485886125509,
+   "rms_ns": 4.831585074212276e-05,
+   "n_picks": 31,
+   "velocity_m_ns": 0.1199169832,
+   "offset_m": 0.06,
+   "x0_std_m": 1.1639144122765528e-06,
+   "top_depth_std_m": 9.132660711149082e-07,
+   "centre_depth_std_m": 5.79275353935837e-06,
+   "radius_std_m": 5.091295244396156e-06,
+   "f_scale_ns": 0.25,
+   "status": "ok",
+   "reason": null,
+   "box": [
+    15.0,
+    108.0,
+    46.0,
+    185.0
+   ],
+   "n_columns": 31,
+   "n_edge_picks": 0,
+   "refine_limits_samples": [
+    95.5,
+    197.5
+   ],
+   "eps_r": 6.25,
+   "time_reference_ns": 2.0000585935221062,
+   "warnings": [],
+   "fitted_velocity_m_ns": 0.11991719363419343,
+   "fitted_eps_r": 6.249978064654198
+  },
+  {
+   "x0_m": null,
+   "top_depth_m": null,
+   "centre_depth_m": null,
+   "radius_m": null,
+   "rms_ns": null,
+   "n_picks": 2,
+   "velocity_m_ns": 0.1199169832,
+   "offset_m": 0.06,
+   "x0_std_m": null,
+   "top_depth_std_m": null,
+   "centre_depth_std_m": null,
+   "radius_std_m": null,
+   "f_scale_ns": null,
+   "status": "too_few_picks",
+   "reason": "fewer than 5 picks",
+   "box": [
+    50.0,
+    300.0,
+    52.0,
+    320.0
+   ],
+   "n_columns": 2,
+   "n_edge_picks": 2,
+   "refine_limits_samples": [
+    287.5,
+    332.5
+   ],
+   "eps_r": 6.25,
+   "time_reference_ns": 2.0000585935221062,
+   "warnings": [],
+   "fitted_velocity_m_ns": null,
+   "fitted_eps_r": null
+  }
+ ]
+}
