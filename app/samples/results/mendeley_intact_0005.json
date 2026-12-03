@@ -1,6 +1,6 @@
 {
- "run_id": "aaf93a6d14a3496eba9aa00c9df9119e",
- "api_version": "2.1.0",
+ "run_id": "ecafc56076514600af256256a7af9ffe",
+ "api_version": "2.2.0",
  "mode": "detector",
  "model": {
   "repo": "hectorvh/gpradar-hyperbola-yolo",
@@ -68,12 +68,12 @@
   "Depth uses a constant velocity and is approximate."
  ],
  "timings_ms": {
-  "read": 4.7,
+  "read": 5.7,
   "preprocess": 0.0,
-  "inference": 8.4,
+  "inference": 8.5,
   "fit": 0.0,
   "migrate": 0.0,
-  "total": 13.9
+  "total": 15.0
  },
  "processing": {
   "steps_available": [

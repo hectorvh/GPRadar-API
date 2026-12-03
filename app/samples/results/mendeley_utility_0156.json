@@ -1,6 +1,6 @@
 {
- "run_id": "811fe309451f462985e834e1e54f8ed4",
- "api_version": "2.1.0",
+ "run_id": "3036aabaa5154f78a9a6cae1dbfa2ad3",
+ "api_version": "2.2.0",
  "mode": "detector",
  "model": {
   "repo": "hectorvh/gpradar-hyperbola-yolo",
@@ -162,12 +162,12 @@
   "circles need trace spacing and time window"
  ],
  "timings_ms": {
-  "read": 2.4,
+  "read": 2.3,
   "preprocess": 0.0,
-  "inference": 8.6,
+  "inference": 8.9,
   "fit": 0.0,
   "migrate": 0.0,
-  "total": 11.6
+  "total": 11.8
  },
  "processing": {
   "steps_available": [

@@ -4,7 +4,9 @@ import pytest
 from app.gpr.chain import process_scene_array
 from app.gpr.loader import GprScan, GprSource
 from app.config import SAMPLES_DIR, Settings
-from app.pipeline import WARN_IMAGE_FULL, chain_to_uint8, file_metadata, prepare, tx_rx_offset_m
+from app.pipeline import (
+    WARN_IMAGE_FULL, ProcessingOptions, chain_to_uint8, file_metadata, prepare, tx_rx_offset_m,
+)
 from app.readers import ImageInput, ScanInput, read_scan_npz
 
 DT = 0.1e-9  # 0.1 ns
@@ -88,7 +90,9 @@ def test_raw_record_is_resized_like_gpradar_07a():
     path = SAMPLES_DIR / "gprmax_field_400mhz_seed182.npz"
     with np.load(path, allow_pickle=False) as archive:
         expected = archive["processed_u8_224"]
-    prepared = prepare(read_scan_npz(path, Settings()), "full", {}, max_elements=10**7)
+    # 07a used AGC; the default gain for raw records is SEC since 2.2.0.
+    options = ProcessingOptions(gain_method="agc")
+    prepared = prepare(read_scan_npz(path, Settings()), "full", {}, max_elements=10**7, options=options)
     assert prepared.model_image.shape == expected.shape == (224, 224)
     diff = np.abs(prepared.model_image.astype(int) - expected.astype(int))
     # 07a processed the float64 record; the archive stores it as float32.

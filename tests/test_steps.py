@@ -16,6 +16,8 @@ from tests.test_api import RunResponse, assert_error
 GPRMAX_SAMPLE = "gprmax_field_400mhz_seed182"
 IMAGE_SAMPLE = "mendeley_utility_0028"
 ALL_STEPS = ["time_zero", "dewow", "background", "bandpass", "gain"]
+# The SEC warning of 2.0 and 2.1; gone since 2.2.0, when SEC became the default.
+OLD_SEC_WARNING = "The detector was trained on AGC-style images; SEC was validated on few scenes."
 
 
 def run(client, **data):
@@ -40,14 +42,14 @@ def test_run_chain_with_every_step_is_the_05a_chain_bit_for_bit():
     assert np.array_equal(info["time_zero_picks"], picks)
 
 
-def test_steps_missing_gives_the_golden_images_and_detections(client):
-    # The image golden.json was made from: the 05a chain, robust 8 bit, 224 x 224.
+def test_agc_with_steps_missing_gives_the_golden_images_and_detections(client):
+    # The image golden.json was made from: the 05a chain (AGC), robust 8 bit, 224 x 224.
     scan = read_scan_npz(SAMPLES_DIR / f"{GPRMAX_SAMPLE}.npz", Settings()).scan
     grey, _windows = pipeline.chain_to_uint8(scan.data, scan.dt, scan.frequency)
     expected_png = pipeline.png_base64(pipeline.resize_to_model(grey))
 
-    default = run(client, sample_id=GPRMAX_SAMPLE)
-    every = run(client, sample_id=GPRMAX_SAMPLE, steps=json.dumps(list(reversed(ALL_STEPS))))
+    default = run(client, sample_id=GPRMAX_SAMPLE, gain_method="agc")
+    every = run(client, sample_id=GPRMAX_SAMPLE, gain_method="agc", steps=json.dumps(list(reversed(ALL_STEPS))))
     assert default.images.processed_png == expected_png
     assert every.images.processed_png == expected_png
     assert detections(every) == detections(default)
@@ -59,6 +61,25 @@ def test_steps_missing_gives_the_golden_images_and_detections(client):
     assert parameters.dewow_ns == pytest.approx(7.5)
     assert (parameters.band_low_hz, parameters.band_high_hz) == (2e8, 8e8)
     assert parameters.sec_power is None
+
+
+def test_default_gain_is_sec_on_raw_records(client):
+    default = run(client, sample_id=GPRMAX_SAMPLE)
+    sec = run(client, sample_id=GPRMAX_SAMPLE, gain_method="sec")
+    agc = run(client, sample_id=GPRMAX_SAMPLE, gain_method="agc")
+    parameters = default.processing.parameters
+    assert parameters.gain_method == "sec" and parameters.agc_ns is None
+    assert (parameters.sec_attenuation_db_m, parameters.sec_max_gain_db, parameters.sec_power) == (2.0, 60.0, 1.0)
+    assert default.images.processed_png == sec.images.processed_png != agc.images.processed_png
+    assert detections(default) == detections(sec)
+    assert OLD_SEC_WARNING not in default.warnings and default.warnings == sec.warnings
+
+
+def test_default_gain_stays_agc_on_images_in_full_mode(client):
+    body = run(client, sample_id=IMAGE_SAMPLE, mode="full")
+    agc = run(client, sample_id=IMAGE_SAMPLE, mode="full", gain_method="agc")
+    assert body.processing.parameters.gain_method == "agc"
+    assert body.images.processed_png == agc.images.processed_png
 
 
 def test_steps_without_gain_change_the_processed_image(client):
@@ -80,7 +101,7 @@ def test_empty_steps_run_nothing(client):
 
 
 def test_sec_gain_changes_the_image_and_reports_its_settings(client):
-    agc = run(client, sample_id=GPRMAX_SAMPLE, migrate="false")
+    agc = run(client, sample_id=GPRMAX_SAMPLE, migrate="false", gain_method="agc")
     sec = run(
         client, sample_id=GPRMAX_SAMPLE, migrate="false", gain_method="sec",
         sec_attenuation_db_m="3", sec_max_gain_db="50", sec_power="0.5",
@@ -89,9 +110,7 @@ def test_sec_gain_changes_the_image_and_reports_its_settings(client):
     parameters = sec.processing.parameters
     assert parameters.gain_method == "sec" and parameters.agc_ns is None
     assert (parameters.sec_attenuation_db_m, parameters.sec_max_gain_db, parameters.sec_power) == (3.0, 50.0, 0.5)
-    assert pipeline.WARN_SEC in sec.warnings
-    assert "The detector was trained on AGC-style images; SEC was validated on few scenes." in sec.warnings
-    assert pipeline.WARN_SEC not in agc.warnings
+    assert OLD_SEC_WARNING not in sec.warnings and not hasattr(pipeline, "WARN_SEC")
 
 
 def test_sec_defaults(client):
@@ -105,14 +124,14 @@ def test_sec_without_gain_in_steps_is_ignored_with_a_warning(client):
         client, sample_id=GPRMAX_SAMPLE, migrate="false", steps=json.dumps(ALL_STEPS[:-1]),
         gain_method="sec", sec_power="2",
     )
-    assert pipeline.WARN_GAIN_NOT_RUN in body.warnings and pipeline.WARN_SEC not in body.warnings
+    assert pipeline.WARN_GAIN_NOT_RUN in body.warnings and OLD_SEC_WARNING not in body.warnings
     assert body.processing.parameters.gain_method is None
     assert body.images.processed_png == default_no_gain.images.processed_png
 
 
 def test_sec_settings_with_agc_are_ignored_with_a_warning(client):
-    default = run(client, sample_id=GPRMAX_SAMPLE, migrate="false")
-    body = run(client, sample_id=GPRMAX_SAMPLE, migrate="false", sec_attenuation_db_m="10")
+    default = run(client, sample_id=GPRMAX_SAMPLE, migrate="false", gain_method="agc")
+    body = run(client, sample_id=GPRMAX_SAMPLE, migrate="false", gain_method="agc", sec_attenuation_db_m="10")
     assert pipeline.WARN_SEC_WITH_AGC in body.warnings
     assert body.processing.parameters.gain_method == "agc"
     assert body.images.processed_png == default.images.processed_png

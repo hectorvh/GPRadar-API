@@ -1,6 +1,6 @@
 {
- "run_id": "d4cf8d5c11c043088bc5f406aab5ca54",
- "api_version": "2.1.0",
+ "run_id": "905049d405f54b4eb3ad40ef61a62879",
+ "api_version": "2.2.0",
  "mode": "detector",
  "model": {
   "repo": "hectorvh/gpradar-hyperbola-yolo",
@@ -95,10 +95,10 @@
  "timings_ms": {
   "read": 4.3,
   "preprocess": 0.0,
-  "inference": 9.1,
+  "inference": 8.6,
   "fit": 0.0,
   "migrate": 0.0,
-  "total": 16.2
+  "total": 15.8
  },
  "processing": {
   "steps_available": [

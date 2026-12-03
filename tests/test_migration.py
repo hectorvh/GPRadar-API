@@ -129,9 +129,9 @@ def test_migration_never_changes_the_detections(client):
 
 
 def test_migration_follows_the_steps_and_gain(client):
-    agc = run(client, sample_id=GPRMAX_SAMPLE)
+    sec = run(client, sample_id=GPRMAX_SAMPLE)  # the default gain since 2.2.0
     no_gain = run(client, sample_id=GPRMAX_SAMPLE, steps=json.dumps(["time_zero", "dewow", "background", "bandpass"]))
-    sec = run(client, sample_id=GPRMAX_SAMPLE, gain_method="sec")
+    agc = run(client, sample_id=GPRMAX_SAMPLE, gain_method="agc")
     assert len({agc.images.migrated_png, no_gain.images.migrated_png, sec.images.migrated_png}) == 3
 
 

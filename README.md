@@ -126,12 +126,15 @@ the sample's, a warning says so.
 
 **Processing choices** (`full` mode only). `steps` is a JSON array of step
 names from `time_zero`, `dewow`, `background`, `bandpass`, `gain`; missing means
-all of them (the 1.1 chain, bit for bit). They always run in that order,
-whatever the order sent. Images never run `time_zero`. `gain_method` is `agc`
-(default) or `sec`; SEC uses the resolved velocity and `sec_attenuation_db_m`
-(0-100, default 2), `sec_max_gain_db` (0-120, default 60) and `sec_power`
-(0-2, default 1). SEC gives the warning "The detector was trained on
-AGC-style images; SEC was validated on few scenes." Settings that do not apply (gain fields without `gain` in `steps`,
+all of them. They always run in that order, whatever the order sent. Images
+never run `time_zero`. `gain_method` is `sec` or `agc`. Since 2.2.0 the
+default on raw records (gprMax files and the `.npz` samples) is `sec`; images
+in `full` mode keep `agc` as their default. SEC uses the resolved velocity and
+`sec_attenuation_db_m` (0-100, default 2), `sec_max_gain_db` (0-120, default
+60) and `sec_power` (0-2, default 1). With every step, `gain_method=agc` gives
+the 1.1 chain bit for bit; send it if you need the 1.1 output. The detector
+was trained on AGC-style images, and SEC was compared with AGC on few scenes
+(`results/gain_comparison.csv` in GPRadar). Settings that do not apply (gain fields without `gain` in `steps`,
 SEC fields with AGC, steps in `detector` mode) are ignored with a warning. An
 unknown step, a `steps` value that is not a JSON array, or a value out of range
 is a 400 `bad_request`.
@@ -228,7 +231,8 @@ adds the catalog samples (`featured: false`). Every id works with
 (a B-scan picture), `gprmax` (a gprMax simulation) or `field` (a real raw
 radar record); `/run` reports both record kinds as `input.kind` `"gprmax"`.
 Each sample's default `/run` (only `sample_id`, or the defaults sent
-explicitly: its default mode, no metadata, every step, AGC, no `migrate`) is
+explicitly: its default mode, no metadata, every step, the default gain
+(SEC on raw records; send no `gain_method` or `sec`), no SEC field, no `migrate`) is
 stored in `app/samples/results/<id>.json`. `/run` with that setup returns the
 stored response at once, with this run's `run_id` and `stored: true`; its
 `timings_ms` are those of the stored run. Any other setup is computed, and
@@ -256,13 +260,17 @@ appends the manifest entry and stores its result (`--help` for the fields).
 
 **Compatibility with 1.1.** Every 1.1 field is still in the response with the
 same name, type and meaning; `tests/test_golden.py` checks the values against
-API 1.1.1. Uploaded files give the 1.1 values. On the bundled samples, the
+API 1.1.1. Images and `detector` mode give the 1.1 values. Raw records in
+`full` mode run SEC by default since 2.2.0, so their processed image,
+detections and circles differ from 1.1; with `gain_method=agc` they give the
+1.1 values (that is what the golden test compares). On the bundled samples, the
 sample metadata changes some: the Mendeley images get a 50 ns time axis and a
 depth axis, and the gprMax sample's depths use eps_r 7.393.
 
 **Modes.**
 - gprMax, `full` (default): time zero, dewow, mean-trace removal, band-pass,
-  AGC (windows of three periods of the centre frequency) on the whole record,
+  gain (SEC by default, AGC with `gain_method=agc`; windows of three periods
+  of the centre frequency) on the whole record,
   robust 8-bit scaling, then the resize rule below. The raw record is returned
   too (`raw_png`, same resize). `steps` and `gain_method` change the chain.
 - gprMax, `detector`: robust 8-bit scaling, the same resize, and a warning.

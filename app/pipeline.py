@@ -1,7 +1,7 @@
 """From a read input to the image the model sees, and the full /run job (plan 2.5).
 
 Raw record (gprMax upload or bundled .npz), mode "full": the GPRadar chain
-(time zero, dewow, mean-trace removal, band-pass, AGC; windows of three
+(time zero, dewow, mean-trace removal, band-pass, gain; windows of three
 periods of the centre frequency) on the whole record, robust 8-bit scaling
 of the whole record, then a Pillow bilinear resize of that 8-bit image to
 224 x 224, whatever the record's shape. This is exactly
@@ -18,9 +18,10 @@ time window (default 50 ns), then dewow, background removal, band-pass and
 AGC (no time zero), robust 8-bit scaling; allowed with a warning.
 
 In "full" mode the request may pick a subset of the chain (``steps``; the
-order is always fixed) and the gain (AGC, the default, or SEC). The chain is
-GPRadar 02b ``run_chain``; with every step and AGC it is the chain above, bit
-for bit.
+order is always fixed) and the gain. Since 2.2.0 the default gain is SEC for
+raw records and stays AGC for images; gain_method "agc" gives the 1.1 chain
+on raw records. The chain is GPRadar 02b ``run_chain``; with every step and
+AGC it is the 1.1 chain (07a ``processed_image``), bit for bit.
 
 After detection each box gets a circle (app/fit.py, GPRadar 09a), fitted on
 the full-resolution record: the processed float record in "full" mode, the
@@ -69,11 +70,13 @@ WARN_STEPS_DETECTOR = "steps are ignored in detector mode"
 WARN_GAIN_DETECTOR = "gain settings are ignored in detector mode"
 WARN_GAIN_NOT_RUN = 'gain settings are ignored because "gain" is not in steps'
 WARN_SEC_WITH_AGC = 'SEC settings are ignored because gain_method is "agc"'
-WARN_SEC = "The detector was trained on AGC-style images; SEC was validated on few scenes."
 
 STEPS = preprocessing.CHAIN_STEPS  # the fixed order
 RESULTS_DIRNAME = "results"  # stored sample results: <samples dir>/results/<id>.json
 GAIN_METHODS = ("agc", "sec")
+# The gain when the request sends no gain_method (2.2.0): SEC for raw records;
+# images keep AGC (their time axis is only assumed, which SEC depends on).
+DEFAULT_GAIN = {"raw": "sec", "image": "agc"}
 # SEC form fields: (low, high) inclusive and the default; names as run_chain's arguments.
 SEC_FIELDS = {
     "sec_attenuation_db_m": (0.0, 100.0, 2.0, "attenuation_db_m"),
@@ -91,7 +94,7 @@ class ProcessingOptions:
 
     steps: tuple = STEPS
     steps_sent: bool = False
-    gain_method: str = "agc"
+    gain_method: str | None = None  # None: DEFAULT_GAIN for the record's kind
     gain_method_sent: bool = False
     sec: dict = field(default_factory=lambda: {name: spec[2] for name, spec in SEC_FIELDS.items()})
     sec_sent: tuple = ()
@@ -169,7 +172,7 @@ def chain_settings(options, mode, kind, warnings):
             warnings.append(WARN_GAIN_DETECTOR)
         return (), "agc", {}
     steps = tuple(step for step in options.steps if not (step == "time_zero" and kind == "image"))
-    method = options.gain_method
+    method = options.gain_method or DEFAULT_GAIN[kind]
     if "gain" not in steps:
         if options.gain_method_sent or options.sec_sent:
             warnings.append(WARN_GAIN_NOT_RUN)
@@ -178,7 +181,6 @@ def chain_settings(options, mode, kind, warnings):
         if options.sec_sent:
             warnings.append(WARN_SEC_WITH_AGC)
         return steps, "agc", {}
-    warnings.append(WARN_SEC)
     return steps, "sec", {SEC_FIELDS[name][3]: value for name, value in options.sec.items()}
 
 
@@ -568,17 +570,19 @@ def is_default_setup(options, mode, user_meta, default_mode):
     """True when a sample run asks for nothing but the sample's defaults.
 
     Default: no mode or the sample's default mode, no user metadata, every
-    step (unsent or all five), AGC, no SEC field and no migrate field. Such a
-    run gives the sample's stored result (results/<id>.json). An explicit
-    gain_method "agc" counts only in "full" mode: in "detector" mode any gain
-    setting adds a warning, so the response would differ.
+    step (unsent or all five), no gain_method (or "sec"), no SEC field and no
+    migrate field. Such a run gives the sample's stored result
+    (results/<id>.json). An explicit gain_method "sec" counts only in "full"
+    mode: in "detector" mode any gain setting adds a warning, so the response
+    would differ. This assumes, as for every bundled sample, that the samples
+    with default mode "full" are raw records (whose default gain is SEC).
     """
 
     if mode not in (None, default_mode) or user_meta or options.sec_sent or options.migrate is not None:
         return False
     if options.steps_sent and options.steps != STEPS:
         return False
-    if options.gain_method_sent and (options.gain_method != "agc" or default_mode == "detector"):
+    if options.gain_method_sent and (options.gain_method != DEFAULT_GAIN["raw"] or default_mode == "detector"):
         return False
     return True
 
