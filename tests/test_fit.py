@@ -284,7 +284,9 @@ def test_no_metres_wide_circle_is_ok_on_the_gprmax_sample(client):
 def test_gprmax_sample_detection_1_finds_the_target(client, real_model):
     if not real_model:
         pytest.skip("real best.onnx not available (set MODEL_PATH or put it in model/best.onnx)")
-    body = RunResponse.model_validate(client.post("/run", data={"sample_id": GPRMAX_SAMPLE}).json())
+    # AGC, the chain these truths were checked with (the default is SEC since 2.2.0).
+    data = {"sample_id": GPRMAX_SAMPLE, "gain_method": "agc"}
+    body = RunResponse.model_validate(client.post("/run", data=data).json())
     circle = body.detections[0].circle
     assert body.detections[0].id == 1 and circle.status == "ok"
     assert circle.x_m == pytest.approx(TRUTH_X_M, abs=0.002)

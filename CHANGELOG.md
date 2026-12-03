@@ -4,6 +4,29 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 2.2.0 (YYYY-MM-DD)
+
+The default gain on raw records is now SEC. Every 2.1 field is unchanged;
+the values on raw records in `full` mode change by design.
+
+### Changed
+
+- Default `gain_method` is `sec` (was `agc`) for raw records (gprMax files
+  and the `.npz` samples) in `full` mode, with the SEC defaults as before:
+  `sec_attenuation_db_m` 2, `sec_max_gain_db` 60, `sec_power` 1.
+  `gain_method=agc` is still available and gives the 1.1 chain bit for bit;
+  clients that need the old output send it. Images in `full` mode keep AGC
+  as their default, and `detector` mode runs no gain, so both are unchanged.
+- The SEC warning ("The detector was trained on AGC-style images; SEC was
+  validated on few scenes.") is no longer in responses. The other gain
+  warnings stay (SEC fields with AGC, gain fields without the `gain` step,
+  gain settings in `detector` mode).
+- Stored sample results regenerated with SEC: on the gprMax sample, 3
+  detections (top confidence 0.79) instead of 5 (0.62); on the USGS record,
+  none instead of 31 low-confidence ones. The default setup of a stored
+  result is now SEC (no `gain_method`, or `sec`).
+- `/health` reports `api_version` 2.2.0.
+
 ## 2.1.0 (2026-12-03)
 
 Bundled samples get stored results and a catalog. A 2.0 client sees the same

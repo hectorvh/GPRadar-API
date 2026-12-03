@@ -3,6 +3,10 @@
 tests/fixtures/golden.json was written by GPRadar src/07a_export_demo_samples.py
 with the 06f ONNX path. For every sample the API must give the same number of
 boxes at conf >= 0.25, each matching a golden box with IoU >= 0.9.
+
+The golden values were made with AGC. Since 2.2.0 the default gain on raw
+records is SEC, so the raw records in "full" mode are requested here with
+gain_method=agc; images and "detector" mode are requested as before.
 """
 
 import importlib.util
@@ -53,9 +57,24 @@ def golden_client(make_client, real_model):
         yield client
 
 
+# The request field that gives the AGC chain the golden values were made with.
+AGC = {"gain_method": "agc"}
+
+
+def golden_request(sample_id):
+    """sample_id, plus gain_method=agc for the samples that run "full" on a raw record."""
+
+    from app.config import SAMPLES_DIR as samples_dir
+    from app.readers import load_manifest
+
+    entry = load_manifest(samples_dir)[sample_id]
+    raw_full = entry["kind"] != "image" and entry["default_mode"] == "full"
+    return {"sample_id": sample_id, **(AGC if raw_full else {})}
+
+
 @pytest.mark.parametrize("sample", GOLDEN["samples"], ids=[s["id"] for s in GOLDEN["samples"]])
 def test_golden_boxes(golden_client, sample):
-    response = golden_client.post("/run", data={"sample_id": sample["id"]})
+    response = golden_client.post("/run", data=golden_request(sample["id"]))
     assert response.status_code == 200, response.text
     body = response.json()
     assert [body["input"]["width_px"], body["input"]["height_px"]] == sample["input_size_wh"]
@@ -91,7 +110,8 @@ def test_mendeley_sample_detects_the_known_hyperbola(golden_client):
 #
 # tests/fixtures/golden_circles.json holds, per sample, each detection's
 # confidence and circle (x_m, top_depth_m, radius_m, status), from the default
-# request (sample_id only) with the real best.onnx. Made with this snippet, run
+# request of 2.0 (sample_id only, AGC) with the real best.onnx; the test sends
+# golden_request (gain_method=agc for the gprMax sample). Made with this snippet, run
 # from the repo root with MODEL_PATH set:
 #
 #     import hashlib, json, os
@@ -119,7 +139,7 @@ CIRCLE_TOL_M = 1e-3
 @pytest.mark.parametrize("sample", GOLDEN_CIRCLES["samples"], ids=[s["id"] for s in GOLDEN_CIRCLES["samples"]])
 def test_golden_circles(golden_client, sample):
     assert GOLDEN_CIRCLES["model_sha256"] == GOLDEN["model_sha256"]
-    body = golden_client.post("/run", data={"sample_id": sample["id"]}).json()
+    body = golden_client.post("/run", data=golden_request(sample["id"])).json()
     got = body["detections"]
     assert [(d["id"], d["confidence"]) for d in got] == [(d["id"], d["confidence"]) for d in sample["detections"]]
     for have, want in zip(got, sample["detections"]):
@@ -180,6 +200,10 @@ V1_1_CASES = [
     {"id": "upload scan.out full", "data": {}, "file": "scan.out"},
     {"id": "upload scan.out detector", "data": {"mode": "detector"}, "file": "scan.out"},
 ]
+# Raw records in "full" mode: 1.1 ran AGC, 2.2 runs SEC by default. Their values
+# are compared on an explicit gain_method=agc request (the 1.1.1 run used the
+# plain request, as 1.1 had no such field).
+RAW_FULL_CASES = {"sample gprmax_field_400mhz_seed182", "upload scan.out full"}
 GOLDEN_V1_1 = json.loads((Path(__file__).parent / "fixtures" / "golden_v1_1.json").read_text(encoding="utf-8"))
 SAMPLES_DIR = Path(__file__).resolve().parents[1] / "app" / "samples"
 
@@ -264,7 +288,8 @@ def test_v1_1_request_returns_the_v1_1_values(golden_client, case, tmp_path):
     files = None
     if case["file"]:
         files = {"file": (case["file"], v1_1_file_bytes(case["file"], tmp_path), "application/octet-stream")}
-    response = golden_client.post("/run", data=case["data"], files=files)
+    data = {**case["data"], **(AGC if case["id"] in RAW_FULL_CASES else {})}
+    response = golden_client.post("/run", data=data, files=files)
     assert response.status_code == 200, response.text
     body = response.json()
     assert {"run_id", "timings_ms"} <= set(body)
@@ -275,3 +300,29 @@ def test_v1_1_request_returns_the_v1_1_values(golden_client, case, tmp_path):
     }
     old = {key: value for key, value in stored.items() if key != "api_version"}
     _compare_v1_1(old, body, v1_1_sample_changes(case["id"], stored))
+
+
+def _missing_1_1_fields(old, new, path=""):
+    """1.1 field paths absent from ``new`` (lists: their first items)."""
+
+    if isinstance(old, dict):
+        missing = []
+        for key, value in old.items():
+            sub = f"{path}.{key}" if path else key
+            missing += [sub] if key not in new else _missing_1_1_fields(value, new[key], sub)
+        return missing
+    if isinstance(old, list) and old and new and isinstance(old[0], dict):
+        return _missing_1_1_fields(old[0], new[0], f"{path}.0")
+    return []
+
+
+@pytest.mark.parametrize("case_id", sorted(RAW_FULL_CASES))
+def test_v1_1_request_on_a_raw_record_now_gets_sec_with_every_1_1_field(golden_client, case_id, tmp_path):
+    (case,) = [c for c in V1_1_CASES if c["id"] == case_id]
+    (stored,) = [c["response"] for c in GOLDEN_V1_1["cases"] if c["id"] == case_id]
+    files = None
+    if case["file"]:
+        files = {"file": (case["file"], v1_1_file_bytes(case["file"], tmp_path), "application/octet-stream")}
+    body = golden_client.post("/run", data=case["data"], files=files).json()
+    assert body["processing"]["parameters"]["gain_method"] == "sec"
+    assert _missing_1_1_fields(stored, body) == []

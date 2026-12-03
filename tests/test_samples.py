@@ -183,11 +183,20 @@ def test_default_run_returns_the_stored_result(stored_client, sample_id):
     assert body == expected
 
 
+def test_stored_results_use_the_default_gain():
+    # 2.2.0: SEC on raw records in "full" mode; images (detector mode) run no gain.
+    for sample_id, entry in MANIFEST.items():
+        parameters = stored_file(sample_id)["processing"]["parameters"]
+        expected = "sec" if entry["default_mode"] == "full" else None
+        assert parameters["gain_method"] == expected, sample_id
+        assert not any("SEC was validated" in w for w in stored_file(sample_id)["warnings"]), sample_id
+
+
 def test_default_setup_sent_explicitly_is_still_stored(stored_client):
     every_step = json.dumps(["time_zero", "dewow", "background", "bandpass", "gain"])
     for data in (
         {"sample_id": "gprmax_field_400mhz_seed182", "mode": "full", "metadata": "{}", "steps": every_step},
-        {"sample_id": "gprmax_field_400mhz_seed182", "gain_method": "agc"},
+        {"sample_id": "gprmax_field_400mhz_seed182", "gain_method": "sec"},  # the default gain since 2.2.0
         {"sample_id": "mendeley_utility_0028", "mode": "detector", "steps": every_step},
     ):
         assert stored_client.post("/run", data=data).json().get("stored") is True, data
@@ -200,10 +209,10 @@ def test_default_setup_sent_explicitly_is_still_stored(stored_client):
         {"sample_id": "gprmax_field_400mhz_seed182", "migrate": "true"},
         {"sample_id": "gprmax_field_400mhz_seed182", "mode": "detector"},
         {"sample_id": "gprmax_field_400mhz_seed182", "steps": '["dewow", "gain"]'},
-        {"sample_id": "gprmax_field_400mhz_seed182", "gain_method": "sec"},
+        {"sample_id": "gprmax_field_400mhz_seed182", "gain_method": "agc"},
         {"sample_id": "gprmax_field_400mhz_seed182", "sec_power": "1"},
         {"sample_id": "mendeley_utility_0028", "metadata": '{"eps_r": 6}'},
-        {"sample_id": "mendeley_utility_0028", "gain_method": "agc"},  # detector mode: adds a warning
+        {"sample_id": "mendeley_utility_0028", "gain_method": "sec"},  # detector mode: adds a warning
         {"sample_id": "usgs_dinner_point_0000_0299", "mode": "detector"},
     ],
 )
