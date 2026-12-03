@@ -1,10 +1,12 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it using the metadata below."
 type: software
-doi: 10.5281/zenodo.24339819
+doi: 10.5281/zenodo.24339818
 title: "GPRadar-API: GPR hyperbola detection service"
+version: 2.0.0
+date-released: "2026-12-03"
 abstract: >-
-  FastAPI web service that runs the GPRadar processing chain and a YOLO11n ONNX detector on ground-penetrating radar B-scans and returns hyperbola detections with apex positions and approximate depths.
+  FastAPI web service that runs the GPRadar processing chain and a YOLO11n ONNX detector on ground-penetrating radar B-scans and returns hyperbola detections with apex positions and approximate depths. Version 2.0.0 also turns each detection into a circle (horizontal position, top depth, radius) for a given relative permittivity, lets the client choose the processing steps and gain (AGC or SEC), and migrates the record after detection.
 authors:
   - given-names: Hector
     family-names: Valdes

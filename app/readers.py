@@ -232,9 +232,12 @@ def read_scan_npz(path, settings):
     """Load a bundled .npz scene as the same GprScan a gprMax upload gives.
 
     The archive holds ``data`` (samples x traces), ``dt`` (s), ``trace_spacing``
-    (m) and ``frequency`` (Hz), as written by GPRadar 07a. Anything else in it
-    (scene JSON, a pre-rendered image) is ignored, so the sample runs through
-    exactly the same processing as an uploaded file.
+    (m) and ``frequency`` (Hz), as written by GPRadar 07a. From ``scene_json``
+    only ``tx_rx_offset_m`` is read: it places the source that far from the
+    receiver, as in the gprMax run, so the offset comes out of the same
+    positions an uploaded file gives. Anything else (the rest of the scene, a
+    pre-rendered image) is ignored, so the sample runs through exactly the
+    same processing as an uploaded file.
     """
 
     with np.load(path, allow_pickle=False) as archive:
@@ -243,10 +246,18 @@ def read_scan_npz(path, settings):
         dt = float(archive["dt"])
         spacing = float(archive["trace_spacing"]) if "trace_spacing" in archive.files else None
         frequency = float(archive["frequency"]) if "frequency" in archive.files else None
+        scene = json.loads(str(archive["scene_json"])) if "scene_json" in archive.files else {}
     n_traces = data.shape[1]
     positions = np.zeros((n_traces, 3))
     if spacing:
         positions[:, 0] = spacing * np.arange(n_traces)
+    # The source is unknown (NaN, as the gprMax loader marks it) unless the scene
+    # records the offset; GPRadar scenes put the source before the receiver in x.
+    offset = scene.get("tx_rx_offset_m")
+    if isinstance(offset, (int, float)) and not isinstance(offset, bool) and np.isfinite(offset):
+        source_positions = positions - np.array([float(offset), 0.0, 0.0])
+    else:
+        source_positions = np.full_like(positions, np.nan)
     source = GprSource(
         name="",
         kind=None,
@@ -255,8 +266,8 @@ def read_scan_npz(path, settings):
         waveform_type=None,
         amplitude=None,
         frequency=frequency,
-        position=positions[0],
-        positions=positions,
+        position=source_positions[0],
+        positions=source_positions,
     )
     scan = GprScan(
         data=data,

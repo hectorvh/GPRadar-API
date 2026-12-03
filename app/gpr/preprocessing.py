@@ -1,4 +1,4 @@
-# Vendored from hectorvh/GPRadar src/02b_preprocessing.py at commit 1b052df.
+# Vendored from hectorvh/GPRadar src/02b_preprocessing.py at v2.0.0 (aa0fe4c).
 # Licence: AGPL-3.0 (same as GPRadar). Do not edit here; change GPRadar and re-vendor.
 
 """First processing steps for a GPR B-scan.
@@ -13,6 +13,12 @@ from scipy.signal import butter, sosfiltfilt
 
 # Quiet samples would otherwise be divided by a vanishing RMS.
 _AGC_EPSILON = 1e-8
+# Chain windows: three periods of the centre frequency (01c PROCESSING_PERIODS).
+_CHAIN_PERIODS = 3.0
+# Steps of the processing chain, in the order they always run.
+CHAIN_STEPS = ("time_zero", "dewow", "background", "bandpass", "gain")
+# Nepers per decibel of amplitude: 20 / ln(10).
+_DB_PER_NEPER = 8.686
 
 
 def time_zero(data, dt, method="threshold", threshold=0.05):
@@ -167,6 +173,95 @@ def gain_tpow(data, dt, power=1.0):
     return _like(data, values)
 
 
+def gain_sec(
+    data,
+    dt,
+    velocity_m_ns,
+    attenuation_db_m=2.0,
+    power=1.0,
+    max_gain_db=60.0,
+    t_ref_ns=None,
+    frequency_hz=None,
+):
+    """Spreading and exponential compensation: one gain curve for every trace.
+
+    The gain undoes geometric spreading, (t / t_ref)**power, and absorption
+    along the two-way path, exp(alpha * v * t) with alpha = attenuation_db_m /
+    8.686 in nepers per metre:
+
+        g(t) = min((t / t_ref)**power * exp(alpha * v * t), 10**(max_gain_db / 20))
+
+    with t in ns and v in m/ns. Below t_ref, g = 1, so the direct wave and the
+    first samples are not boosted from zero. Unlike AGC, every trace gets the
+    same curve, so relative amplitudes between traces are kept.
+
+    ``t_ref_ns`` defaults to one centre period, which needs ``frequency_hz``.
+    ``attenuation_db_m_from_soil`` gives a starting value for the attenuation.
+    gain_tpow is not reused: it starts at t = 0 with no reference time or
+    floor at 1.
+    """
+
+    array = _scan(data)
+    _require_dt(dt)
+    curve = sec_curve(
+        array.shape[0], dt, velocity_m_ns, attenuation_db_m, power, max_gain_db, t_ref_ns, frequency_hz
+    )
+    values = np.asarray(array, dtype=np.float64) * curve[:, np.newaxis]
+    return _like(data, values)
+
+
+def sec_curve(
+    n_samples,
+    dt,
+    velocity_m_ns,
+    attenuation_db_m=2.0,
+    power=1.0,
+    max_gain_db=60.0,
+    t_ref_ns=None,
+    frequency_hz=None,
+):
+    """The gain_sec curve, one value per sample."""
+
+    _require_dt(dt)
+    if not np.isfinite(velocity_m_ns) or velocity_m_ns <= 0:
+        raise ValueError("velocity_m_ns must be positive")
+    if not np.isfinite(attenuation_db_m) or attenuation_db_m < 0:
+        raise ValueError("attenuation_db_m must be non-negative")
+    if not np.isfinite(power) or power < 0:
+        raise ValueError("power must be non-negative")
+    if not np.isfinite(max_gain_db) or max_gain_db < 0:
+        raise ValueError("max_gain_db must be non-negative")
+    if t_ref_ns is None:
+        if frequency_hz is None:
+            raise ValueError("give t_ref_ns, or frequency_hz for a one-period default")
+        if not np.isfinite(frequency_hz) or frequency_hz <= 0:
+            raise ValueError("frequency_hz must be positive")
+        t_ref_ns = 1e9 / float(frequency_hz)
+    if not np.isfinite(t_ref_ns) or t_ref_ns <= 0:
+        raise ValueError("t_ref_ns must be positive")
+    t_ns = np.arange(int(n_samples), dtype=np.float64) * float(dt) * 1e9
+    alpha_np_m = float(attenuation_db_m) / _DB_PER_NEPER
+    curve = (t_ns / float(t_ref_ns)) ** float(power) * np.exp(alpha_np_m * float(velocity_m_ns) * t_ns)
+    curve = np.minimum(curve, 10.0 ** (float(max_gain_db) / 20.0))
+    curve[t_ns < float(t_ref_ns)] = 1.0
+    return curve
+
+
+def attenuation_db_m_from_soil(sigma_ms_m, eps_r):
+    """Low-loss attenuation in dB/m: 1.69 * sigma / sqrt(eps_r), sigma in mS/m.
+
+    The way to pick ``attenuation_db_m`` for gain_sec when the soil
+    conductivity and permittivity are known or estimated. It holds while the
+    loss tangent is small; in clay or saline ground the true loss is higher.
+    """
+
+    if not np.isfinite(sigma_ms_m) or sigma_ms_m < 0:
+        raise ValueError("sigma_ms_m must be non-negative")
+    if not np.isfinite(eps_r) or eps_r < 1:
+        raise ValueError("eps_r must be at least 1")
+    return 1.69 * float(sigma_ms_m) / float(np.sqrt(eps_r))
+
+
 def gain_agc(data, dt, window_ns):
     """Flatten each trace by its running RMS so late reflections stay visible.
 
@@ -183,6 +278,100 @@ def gain_agc(data, dt, window_ns):
     values = np.asarray(array, dtype=np.float64)
     rms = np.sqrt(uniform_filter1d(values**2, size=window, axis=0, mode="nearest"))
     return _like(data, values / (rms + _AGC_EPSILON))
+
+
+def run_chain(
+    data,
+    dt,
+    frequency_hz,
+    steps=CHAIN_STEPS,
+    kind="raw",
+    gain_method="agc",
+    velocity_m_ns=None,
+    attenuation_db_m=2.0,
+    power=1.0,
+    max_gain_db=60.0,
+    t_ref_ns=None,
+):
+    """Run a chosen subset of the chain, always in the fixed order.
+
+    The order is time zero, dewow, background (mean-trace) removal, band-pass,
+    gain. Windows are those of the web samples (05a/07a): dewow and AGC over
+    three centre periods, a band from half to twice the centre frequency.
+    With every step and gain_method="agc" the output is the 05a chain, bit for
+    bit. ``kind="image"`` never runs time zero (an image has no first break)
+    and reports it as skipped.
+
+    gain_method="sec" uses gain_sec with ``velocity_m_ns`` (required) and the
+    other SEC parameters; t_ref defaults to one centre period.
+
+    Returns (processed, info). ``info`` has steps_run and steps_skipped in
+    order, the time-zero picks (or None), the windows and band edges used, and
+    the gain method with its parameters.
+    """
+
+    if kind not in ("raw", "image"):
+        raise ValueError("kind must be 'raw' or 'image'")
+    unknown = [step for step in steps if step not in CHAIN_STEPS]
+    if unknown:
+        raise ValueError(f"unknown step(s): {', '.join(unknown)}")
+    if gain_method not in ("agc", "sec"):
+        raise ValueError("gain_method must be 'agc' or 'sec'")
+    _scan(data)
+    _require_dt(dt)
+    if not np.isfinite(frequency_hz) or frequency_hz <= 0:
+        raise ValueError("frequency_hz must be positive")
+
+    # Same arithmetic as 01c processing_windows_ns, so the windows match exactly.
+    period_ns = 1e9 / float(frequency_hz)
+    window_ns = _CHAIN_PERIODS * period_ns
+    info = {
+        "kind": kind,
+        "steps_run": [],
+        "steps_skipped": [],
+        "time_zero_picks": None,
+        "frequency_hz": float(frequency_hz),
+        "period_ns": period_ns,
+    }
+    values = data
+    for step in CHAIN_STEPS:
+        if step not in steps or (step == "time_zero" and kind == "image"):
+            info["steps_skipped"].append(step)
+            continue
+        if step == "time_zero":
+            values, picks = time_zero(values, dt)
+            info["time_zero_picks"] = picks
+        elif step == "dewow":
+            values = dewow(values, dt, window_ns)
+            info["dewow_ns"] = window_ns
+        elif step == "background":
+            values = remove_background(values)
+        elif step == "bandpass":
+            low, high = default_band(frequency_hz, 0.5 / float(dt))
+            values = bandpass(values, dt, low, high)
+            info["band_low_hz"] = float(low)
+            info["band_high_hz"] = float(high)
+        elif gain_method == "agc":
+            values = gain_agc(values, dt, window_ns)
+            info["gain_method"] = "agc"
+            info["agc_ns"] = window_ns
+        else:
+            if velocity_m_ns is None:
+                raise ValueError("gain_method='sec' needs velocity_m_ns")
+            values = gain_sec(
+                values, dt, velocity_m_ns, attenuation_db_m, power, max_gain_db,
+                t_ref_ns, frequency_hz,
+            )
+            info["gain_method"] = "sec"
+            info["sec"] = {
+                "velocity_m_ns": float(velocity_m_ns),
+                "attenuation_db_m": float(attenuation_db_m),
+                "power": float(power),
+                "max_gain_db": float(max_gain_db),
+                "t_ref_ns": float(period_ns if t_ref_ns is None else t_ref_ns),
+            }
+        info["steps_run"].append(step)
+    return values, info
 
 
 def amplitude_spectrum(data, dt):

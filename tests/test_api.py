@@ -26,8 +26,12 @@ def png_bytes(width=64, height=48):
     return buffer.getvalue()
 
 
-def gprmax_bytes(tmp_path):
-    """A small merged-B-scan-like gprMax HDF5 file."""
+def gprmax_bytes(tmp_path, source_x_m=None):
+    """A small merged-B-scan-like gprMax HDF5 file.
+
+    With ``source_x_m`` the file also records a transmitter that moves with the
+    receiver (srcs/src1 Position + srcsteps), as gprMax writes it.
+    """
 
     path = tmp_path / "scan.out"
     with h5py.File(path, "w") as out:
@@ -37,6 +41,9 @@ def gprmax_bytes(tmp_path):
         rx = out.create_group("rxs/rx1")
         rx.attrs["Position"] = [0.1, 0.0, 0.0]
         rx.create_dataset("Ez", data=synthetic_bscan())
+        if source_x_m is not None:
+            out.attrs["srcsteps"] = [1, 0, 0]
+            out.create_group("srcs/src1").attrs["Position"] = [source_x_m, 0.0, 0.0]
     return path.read_bytes()
 
 
@@ -68,6 +75,81 @@ def test_samples_list(client):
     assert all("file" not in item for item in response.json())
 
 
+def test_samples_list_includes_metadata(client):
+    items = {item["id"]: item for item in client.get("/samples").json()}
+    for sample_id, item in items.items():
+        meta = Sample.model_validate(item).metadata
+        assert meta is not None and meta.note
+        assert meta.frequency_mhz == 400
+    image = items["mendeley_utility_0028"]["metadata"]
+    assert image["time_window_ns"] == 50 and image["trace_spacing_m"] is None
+    gprmax = items[GPRMAX_SAMPLE]["metadata"]
+    assert gprmax["trace_spacing_m"] == 0.05 and gprmax["tx_rx_offset_m"] == 0.1625
+    assert gprmax["eps_r"] == pytest.approx(7.393)
+    assert gprmax["time_window_ns"] == pytest.approx(47.1289, abs=1e-4)  # n_samples * dt of the npz
+
+
+MENDELEY_NOTE = (
+    "Frequency and time window assumed from the dataset description and the API defaults; trace spacing unknown."
+)
+
+
+@pytest.mark.parametrize("sample_id", ["mendeley_utility_0028", "mendeley_void_0045"])
+def test_image_sample_reports_manifest_values_as_sample_and_warns_with_the_note(client, sample_id):
+    response = client.post("/run", data={"sample_id": sample_id})
+    body = RunResponse.model_validate(response.json())
+    meta = body.metadata
+    assert meta.frequency_mhz.value == 400 and meta.frequency_mhz.source == "sample"
+    assert meta.time_window_ns.value == 50 and meta.time_window_ns.source == "sample"
+    assert meta.trace_spacing_m.value is None and meta.trace_spacing_m.source == "default"
+    assert meta.velocity_m_ns.source == "default" and meta.eps_r.source == "default"
+    assert body.warnings.count(MENDELEY_NOTE) == 1
+
+
+def test_gprmax_sample_prefers_the_file_and_fills_gaps_from_the_manifest(client):
+    response = client.post("/run", data={"sample_id": GPRMAX_SAMPLE})
+    body = RunResponse.model_validate(response.json())
+    meta = body.metadata
+    # Read from the npz itself: spacing, window, frequency, offset (scene_json).
+    assert meta.trace_spacing_m.source == "file"
+    assert meta.trace_spacing_m.value == pytest.approx(0.05, abs=1e-12)
+    assert meta.time_window_ns.source == "file" and meta.time_window_ns.value == pytest.approx(47.12886, abs=1e-5)
+    assert meta.frequency_mhz.source == "file" and meta.tx_rx_offset_m.source == "file"
+    # Only in the manifest: eps_r, and the velocity derived from it takes its source.
+    assert meta.eps_r.value == pytest.approx(7.393) and meta.eps_r.source == "sample"
+    assert meta.velocity_m_ns.value == pytest.approx(C_M_NS / 7.393**0.5) and meta.velocity_m_ns.source == "sample"
+    # Its note does not say the values are assumed: no note warning.
+    note = load_manifest(SAMPLES_DIR)[GPRMAX_SAMPLE]["metadata"]["note"]
+    assert note not in body.warnings
+
+
+def test_user_metadata_wins_over_the_sample_metadata(client):
+    meta = json.dumps({"velocity_m_ns": 0.1, "time_window_ns": 60})
+    response = client.post("/run", data={"sample_id": GPRMAX_SAMPLE, "metadata": meta})
+    body = RunResponse.model_validate(response.json())
+    assert body.metadata.velocity_m_ns.value == 0.1 and body.metadata.velocity_m_ns.source == "user"
+    assert body.metadata.eps_r.source == "user"
+    assert any(w.startswith("velocity_m_ns: the value sent (0.1) replaced the sample's") for w in body.warnings)
+    body = RunResponse.model_validate(
+        client.post("/run", data={"sample_id": "mendeley_utility_0028", "metadata": meta}).json()
+    )
+    assert body.metadata.time_window_ns.value == 60 and body.metadata.time_window_ns.source == "user"
+    assert any(w.startswith("time_window_ns: the value sent (60) replaced the sample's (50)") for w in body.warnings)
+
+
+def test_file_value_wins_over_the_sample_value():
+    from app.axes import resolve
+
+    warnings = []
+    meta = resolve({"trace_spacing_m": 0.04}, {}, warnings, sample_values={"trace_spacing_m": 0.05, "eps_r": 4.0})
+    assert meta["trace_spacing_m"] == {"value": 0.04, "source": "file"}
+    assert meta["eps_r"] == {"value": pytest.approx(4.0), "source": "sample"}
+    assert meta["velocity_m_ns"] == {"value": pytest.approx(C_M_NS / 2), "source": "sample"}
+    meta = resolve({"velocity_m_ns": 0.12}, {}, warnings, sample_values={"eps_r": 4.0})
+    assert meta["velocity_m_ns"] == {"value": 0.12, "source": "file"} and meta["eps_r"]["source"] == "file"
+    assert warnings == []
+
+
 @pytest.mark.parametrize("sample_id", SAMPLE_IDS)
 def test_run_each_sample(client, sample_id):
     response = client.post("/run", data={"sample_id": sample_id})
@@ -87,8 +169,10 @@ def test_run_each_sample(client, sample_id):
         for d in body.detections:
             assert d.apex.twt_ns is not None and d.apex.depth_m is not None
     else:
+        # The manifest gives the images a time window but no trace spacing.
         assert body.mode == "detector"
-        assert body.axes.x.unit == "trace" and body.axes.depth is None
+        assert body.axes.x.unit == "trace" and body.axes.y.unit == "ns" and body.axes.depth is not None
+        assert body.metadata.time_window_ns.source == "sample"
 
 
 def test_run_sample_with_user_metadata(client):
@@ -100,6 +184,97 @@ def test_run_sample_with_user_metadata(client):
     assert body.axes.depth.max == pytest.approx(0.12 * 60 / 2)
     for d in body.detections:
         assert d.apex.depth_m == pytest.approx(0.12 * d.apex.twt_ns / 2, abs=1e-3)
+
+
+# --- 2.0.0 contract: strict schemas, 1.1 fields kept --------------------------
+
+# Every field of the 1.1.1 response, as dotted paths (detections[] and its parts
+# checked on the first detection).
+FIELDS_1_1 = {
+    "": {"run_id", "api_version", "mode", "model", "input", "metadata", "images", "axes", "detections",
+         "warnings", "timings_ms"},
+    "model": {"repo", "revision"},
+    "input": {"kind", "filename", "width_px", "height_px", "n_traces", "n_samples"},
+    "metadata": {"frequency_mhz", "time_window_ns", "trace_spacing_m", "velocity_m_ns"},
+    "metadata.frequency_mhz": {"value", "source"},
+    "images": {"processed_png"},  # raw_png only for raw records, as in 1.1
+    "axes": {"x", "y", "depth"},
+    "axes.x": {"unit", "min", "max"},
+    "axes.y": {"unit", "min", "max"},
+    "detections.0": {"id", "confidence", "box_px", "box_norm", "apex"},
+    "detections.0.box_px": {"x_min", "y_min", "x_max", "y_max"},
+    "detections.0.box_norm": {"x_min", "y_min", "x_max", "y_max"},
+    "detections.0.apex": {"trace", "sample"},  # the physical values only when the axes allow, as in 1.1
+    "timings_ms": {"read", "preprocess", "inference", "total"},
+}
+SAMPLE_FIELDS_1_1 = {"id", "name", "kind", "default_mode", "citation", "description"}
+
+
+def _at(body, path):
+    for part in filter(None, path.split(".")):
+        body = body[int(part)] if isinstance(body, list) else body[part]
+    return body
+
+
+@pytest.mark.parametrize("sample_id", SAMPLE_IDS)
+def test_every_1_1_field_is_still_present(client, sample_id):
+    body = client.post("/run", data={"sample_id": sample_id}).json()
+    assert body["api_version"] == "2.0.0"
+    assert body["detections"], "need a detection to check its fields"
+    for path, names in FIELDS_1_1.items():
+        missing = names - set(_at(body, path))
+        assert not missing, f"{path or 'response'} lost {sorted(missing)}"
+    if body["input"]["kind"] == "gprmax":
+        assert body["images"]["raw_png"]
+        assert {"distance_m", "twt_ns", "depth_m"} <= set(body["detections"][0]["apex"])
+    for item in client.get("/samples").json():
+        assert SAMPLE_FIELDS_1_1 <= set(item)
+    assert client.get("/health").json()["api_version"] == "2.0.0"
+
+
+def test_a_1_1_shaped_detection_and_timings_still_validate():
+    from app.schemas import Detection, Timings
+
+    box = {"x_min": 0, "y_min": 0, "x_max": 1, "y_max": 1}
+    detection = Detection.model_validate({"id": 0, "confidence": 0.5, "box_px": box, "box_norm": box,
+                                          "apex": {"trace": 0, "sample": 0}})
+    assert detection.circle is None
+    assert Timings.model_validate({"read": 1, "preprocess": 2, "inference": 3, "total": 6}).fit == 0.0
+
+
+@pytest.mark.parametrize(
+    "model_name, payload",
+    [
+        ("SampleMetadata", {"note": "x", "depth_m": 1.0}),
+        ("Sample", {"id": "a", "name": "a", "kind": "image", "default_mode": "detector", "citation": "c",
+                    "description": "d", "file": "a.jpg"}),
+        ("Circle", {"x_m": 1, "top_depth_m": 1, "centre_depth_m": 1, "radius_m": 1, "x_std_m": 0,
+                    "centre_depth_std_m": 0, "radius_std_m": 0, "rms_ns": 0, "n_picks": 5, "velocity_m_ns": 0.1,
+                    "fitted_velocity_m_ns": 0.1, "status": "ok", "x0_m": 1}),
+        ("Timings", {"read": 1, "preprocess": 1, "inference": 1, "fit": 1, "total": 4, "draw": 1}),
+    ],
+)
+def test_schemas_reject_unknown_fields(model_name, payload):
+    from pydantic import ValidationError
+
+    from app import schemas
+
+    with pytest.raises(ValidationError, match="extra"):
+        getattr(schemas, model_name).model_validate(payload)
+
+
+def test_circle_status_is_one_of_the_09a_statuses():
+    from pydantic import ValidationError
+
+    from app.schemas import Circle
+
+    fields = {"x_m": None, "top_depth_m": None, "centre_depth_m": None, "radius_m": None, "x_std_m": None,
+              "centre_depth_std_m": None, "radius_std_m": None, "rms_ns": None, "n_picks": 0,
+              "velocity_m_ns": 0.1, "fitted_velocity_m_ns": None}
+    for status in ("ok", "poor_fit", "radius_unresolved", "too_few_picks"):
+        Circle.model_validate({**fields, "status": status})
+    with pytest.raises(ValidationError):
+        Circle.model_validate({**fields, "status": "great"})
 
 
 def test_upload_png(client):
@@ -204,11 +379,101 @@ def test_bad_mode_is_400(client):
         json.dumps({"velocity_m_ns": "fast"}),
         json.dumps({"velocity_m_ns": 5}),
         json.dumps({"colour": 1}),
+        json.dumps({"eps_r": 0.5}),
+        json.dumps({"eps_r": 82}),
+        json.dumps({"eps_r": True}),
+        json.dumps({"tx_rx_offset_m": -0.1}),
+        json.dumps({"tx_rx_offset_m": 2.5}),
     ],
 )
 def test_bad_metadata_is_422(client, metadata):
     response = client.post("/run", data={"sample_id": SAMPLE_IDS[0], "metadata": metadata})
     assert_error(response, 422, "invalid_metadata")
+
+
+# --- eps_r and velocity_m_ns: one value, two views; antenna offset -----------------
+
+GPRMAX_SAMPLE = "gprmax_field_400mhz_seed182"
+C_M_NS = 0.299792458
+
+
+def run_metadata(client, metadata, sample_id=GPRMAX_SAMPLE):
+    response = client.post("/run", data={"sample_id": sample_id, "metadata": json.dumps(metadata)})
+    assert response.status_code == 200, response.text
+    return RunResponse.model_validate(response.json()).metadata
+
+
+def test_eps_r_alone_sets_the_velocity(client):
+    meta = run_metadata(client, {"eps_r": 4})
+    assert meta.eps_r.value == pytest.approx(4.0) and meta.eps_r.source == "user"
+    assert meta.velocity_m_ns.value == pytest.approx(C_M_NS / 2) and meta.velocity_m_ns.source == "user"
+
+
+def test_velocity_alone_sets_eps_r(client):
+    meta = run_metadata(client, {"velocity_m_ns": 0.12})
+    assert meta.velocity_m_ns.value == 0.12 and meta.velocity_m_ns.source == "user"
+    assert meta.eps_r.value == pytest.approx((C_M_NS / 0.12) ** 2) and meta.eps_r.source == "user"
+
+
+def test_eps_r_and_velocity_that_agree_are_accepted(client):
+    # eps_r 9 gives 0.09993 m/ns, within 1 % of 0.1; the velocity sent is kept.
+    meta = run_metadata(client, {"eps_r": 9, "velocity_m_ns": 0.1})
+    assert meta.velocity_m_ns.value == 0.1 and meta.velocity_m_ns.source == "user"
+    assert meta.eps_r.value == pytest.approx((C_M_NS / 0.1) ** 2) and meta.eps_r.source == "user"
+
+
+@pytest.mark.parametrize("pair", [{"eps_r": 4, "velocity_m_ns": 0.1}, {"eps_r": 9, "velocity_m_ns": 0.1015}])
+def test_eps_r_and_velocity_that_disagree_are_rejected(client, pair):
+    response = client.post("/run", data={"sample_id": GPRMAX_SAMPLE, "metadata": json.dumps(pair)})
+    assert_error(response, 422, "invalid_metadata")
+    assert response.json()["error"]["message"] == "eps_r and velocity_m_ns disagree; send one of them"
+
+
+def test_neither_eps_r_nor_velocity_gives_the_default_pair(client):
+    # The image samples have no velocity in the manifest (the gprMax one has eps_r).
+    meta = run_metadata(client, {}, sample_id="mendeley_utility_0028")
+    assert meta.velocity_m_ns.value == 0.10 and meta.velocity_m_ns.source == "default"
+    assert meta.eps_r.value == pytest.approx((C_M_NS / 0.10) ** 2) and meta.eps_r.source == "default"
+
+
+def test_eps_r_changes_the_depth(client):
+    response = client.post("/run", data={"sample_id": GPRMAX_SAMPLE, "metadata": json.dumps({"eps_r": 4})})
+    body = RunResponse.model_validate(response.json())
+    assert body.axes.depth.velocity_m_ns == pytest.approx(C_M_NS / 2)
+
+
+def test_offset_defaults_to_zero_for_images(client):
+    meta = run_metadata(client, {}, sample_id="mendeley_utility_0028")
+    assert meta.tx_rx_offset_m.value == 0.0 and meta.tx_rx_offset_m.source == "default"
+
+
+def test_offset_is_read_from_the_gprmax_sample(client):
+    meta = run_metadata(client, {})
+    assert meta.tx_rx_offset_m.value == pytest.approx(0.1625) and meta.tx_rx_offset_m.source == "file"
+
+
+def test_user_offset_replaces_the_file_value(client):
+    response = client.post(
+        "/run", data={"sample_id": GPRMAX_SAMPLE, "metadata": json.dumps({"tx_rx_offset_m": 0.2})}
+    )
+    body = RunResponse.model_validate(response.json())
+    assert body.metadata.tx_rx_offset_m.value == 0.2 and body.metadata.tx_rx_offset_m.source == "user"
+    assert any("tx_rx_offset_m: the value sent" in w for w in body.warnings)
+
+
+def test_offset_from_gprmax_upload_positions(client, tmp_path):
+    # Receiver at x = 0.1 m, transmitter at 0.04 m, both stepping one cell per trace.
+    data = gprmax_bytes(tmp_path, source_x_m=0.04)
+    response = client.post("/run", files={"file": ("scan.out", data, "application/octet-stream")})
+    assert response.status_code == 200, response.text
+    meta = RunResponse.model_validate(response.json()).metadata
+    assert meta.tx_rx_offset_m.value == pytest.approx(0.06) and meta.tx_rx_offset_m.source == "file"
+
+
+def test_gprmax_upload_without_a_source_position_uses_the_default_offset(client, tmp_path):
+    response = client.post("/run", files={"file": ("scan.out", gprmax_bytes(tmp_path), "application/octet-stream")})
+    meta = RunResponse.model_validate(response.json()).metadata
+    assert meta.tx_rx_offset_m.value == 0.0 and meta.tx_rx_offset_m.source == "default"
 
 
 def test_eleventh_quick_request_is_429(make_client):
