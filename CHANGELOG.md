@@ -4,6 +4,44 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 2.1.0 (2026-12-03)
+
+Bundled samples get stored results and a catalog. A 2.0 client sees the same
+`GET /samples` list and the same `/run` responses, plus new optional fields.
+
+### Added
+
+- Stored sample results: `app/samples/results/<id>.json` holds each
+  sample's default `/run` response (`scripts/store_sample_results.py`; the
+  Docker build makes them with the image's own model). They are used only if
+  they were made by this API version with the loaded model (repo and
+  revision).
+- `GET /samples/{id}/result`: the stored response, at once and without a
+  queue slot. 404 `not_found` for an unknown id, 409 `not_ready` (new error
+  code) when there is no stored result.
+- `RunResponse.stored` (default false): `/run` with a sample's default setup
+  (its default mode, no metadata, every step, AGC, no `migrate`) returns the
+  stored response with `stored: true` and this run's `run_id`. Any other
+  setup is computed as before.
+- Catalog samples, listed only by `GET /samples?include=catalog`: Mendeley
+  `mendeley_utility_0031`, `mendeley_utility_0156`, `mendeley_void_0068`,
+  `mendeley_intact_0002` and `mendeley_intact_0005` (train split; the intact
+  ones have no target), the gprMax `gprmax_pipe_1500mhz` (1 cm pipe at
+  1.5 GHz; the detector finds nothing there) and the USGS field record
+  `usgs_dinner_point_0000_0299` (Fiore 2018, public domain).
+- Sample fields `featured`, `licence`, `source` (the GPRadar file and
+  version it came from) and `has_stored_result`.
+- Sample kind "field" (real raw radar record).
+- `scripts/add_sample.py`: adds a sample from the GPRadar repository and
+  stores its result. It refuses existing ids, files over the upload limits
+  and any Mendeley image of the locked test split.
+
+### Changed
+
+- None of the 2.0 fields. Plain `GET /samples` still lists exactly the three
+  2.0 samples (now `featured: true`).
+- `/health` reports `api_version` 2.1.0.
+
 ## 2.0.0 (2026-12-03)
 
 The major version marks the new analysis contract: circles, processing

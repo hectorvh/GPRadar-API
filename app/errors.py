@@ -7,6 +7,7 @@ STATUS = {
     "not_found": 404,
     "method_not_allowed": 405,
     "too_large": 413,
+    "not_ready": 409,
     "unsupported_type": 415,
     "invalid_metadata": 422,
     "rate_limited": 429,

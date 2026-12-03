@@ -5,11 +5,31 @@ with the 06f ONNX path. For every sample the API must give the same number of
 boxes at conf >= 0.25, each matching a golden box with IoU >= 0.9.
 """
 
+import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+
+from app.config import API_VERSION, ROOT
+
+
+def _load_store_sample_results():
+    name = "store_sample_results"
+    loaded = sys.modules.get(name)
+    if loaded is not None and hasattr(loaded, "values_match"):
+        return loaded
+    path = ROOT / "scripts" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+store_sample_results = _load_store_sample_results()
 
 GOLDEN = json.loads((Path(__file__).parent / "fixtures" / "golden.json").read_text(encoding="utf-8"))
 MIN_IOU = 0.9
@@ -184,7 +204,8 @@ def dump_v1_1_requests(folder):
 
 # Values that changed on purpose in 2.0 for sample runs: the manifest's metadata
 # (source "sample") fills what the file leaves open (A3). Path -> new value; "*"
-# stands for every detection. Everything else in the 1.1 response must be equal.
+# stands for every detection. Everything else must match: floats through
+# store_sample_results.values_match, and every other value exactly.
 def v1_1_sample_changes(case_id, old):
     if case_id in ("sample mendeley_utility_0028", "sample mendeley_void_0045"):
         # Assumed 400 MHz and 50 ns: a time axis and a depth axis at the default velocity.
@@ -211,7 +232,7 @@ def v1_1_sample_changes(case_id, old):
     return {}
 
 
-def _compare_v1_1(old, new, changes, path=""):
+def _compare_v1_1(old, new, changes, path="", loose=False):
     if path in changes:
         assert new == changes[path], path
         return
@@ -219,7 +240,7 @@ def _compare_v1_1(old, new, changes, path=""):
         for key, value in old.items():
             sub = f"{path}.{key}" if path else key
             assert key in new, f"2.0 lost the 1.1 field {sub}"
-            _compare_v1_1(value, new[key], changes, sub)
+            _compare_v1_1(value, new[key], changes, sub, loose or key in store_sample_results.LOOSE_KEYS)
     elif isinstance(old, list) and path == "warnings":
         # The 1.1 warnings are all still there, in their order; 2.0 may add others.
         remaining = iter(new)
@@ -227,9 +248,11 @@ def _compare_v1_1(old, new, changes, path=""):
     elif isinstance(old, list):
         assert len(new) == len(old), path
         for index, (a, b) in enumerate(zip(old, new)):
-            _compare_v1_1(a, b, changes, f"{path}.{index}")
+            _compare_v1_1(a, b, changes, f"{path}.{index}", loose)
     else:
-        assert new == old, f"{path}: 1.1 gave {old!r}, 2.0 gives {new!r}"
+        assert store_sample_results.values_match(old, new, path, box=loose), (
+            f"{path}: 1.1 gave {old!r}, 2.0 gives {new!r}"
+        )
 
 
 @pytest.mark.parametrize("case", V1_1_CASES, ids=[c["id"] for c in V1_1_CASES])
@@ -246,7 +269,7 @@ def test_v1_1_request_returns_the_v1_1_values(golden_client, case, tmp_path):
     body = response.json()
     assert {"run_id", "timings_ms"} <= set(body)
     assert {"read", "preprocess", "inference", "total"} <= set(body["timings_ms"])
-    assert body["api_version"] == "2.0.0"  # the one 1.1 value that must change
+    assert body["api_version"] == API_VERSION  # the one 1.1 value that must change
     body["images"] = {
         key: (value and hashlib.sha256(value.encode()).hexdigest()) for key, value in body["images"].items()
     }

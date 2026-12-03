@@ -27,6 +27,10 @@ the full-resolution record: the processed float record in "full" mode, the
 unprocessed record in "detector" mode, the grey image for images. Then, when
 trace spacing and time window are known, the record is migrated
 (app/migration.py, GPRadar 09c) for a third image and a focus per circle.
+
+A bundled sample's default request (``is_default_setup``) is answered from
+its stored result, made by ``run_sample_default`` (scripts/
+store_sample_results.py, also run in the Docker build).
 """
 
 from __future__ import annotations
@@ -36,6 +40,7 @@ import json
 import math
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -67,6 +72,7 @@ WARN_SEC_WITH_AGC = 'SEC settings are ignored because gain_method is "agc"'
 WARN_SEC = "The detector was trained on AGC-style images; SEC was validated on few scenes."
 
 STEPS = preprocessing.CHAIN_STEPS  # the fixed order
+RESULTS_DIRNAME = "results"  # stored sample results: <samples dir>/results/<id>.json
 GAIN_METHODS = ("agc", "sec")
 # SEC form fields: (low, high) inclusive and the default; names as run_chain's arguments.
 SEC_FIELDS = {
@@ -556,6 +562,45 @@ def size_class(n_values):
     if n_values <= 1_000_000:
         return "medium"
     return "large"
+
+
+def is_default_setup(options, mode, user_meta, default_mode):
+    """True when a sample run asks for nothing but the sample's defaults.
+
+    Default: no mode or the sample's default mode, no user metadata, every
+    step (unsent or all five), AGC, no SEC field and no migrate field. Such a
+    run gives the sample's stored result (results/<id>.json). An explicit
+    gain_method "agc" counts only in "full" mode: in "detector" mode any gain
+    setting adds a warning, so the response would differ.
+    """
+
+    if mode not in (None, default_mode) or user_meta or options.sec_sent or options.migrate is not None:
+        return False
+    if options.steps_sent and options.steps != STEPS:
+        return False
+    if options.gain_method_sent and (options.gain_method != "agc" or default_mode == "detector"):
+        return False
+    return True
+
+
+def stored_result_path(samples_dir, sample_id):
+    """Where a sample's stored result lives (written by scripts/store_sample_results.py)."""
+
+    return Path(samples_dir) / RESULTS_DIRNAME / f"{sample_id}.json"
+
+
+def run_sample_default(entry, settings, model, run_id):
+    """The /run result of a sample's default request: what its stored result holds.
+
+    Same call as POST /run with only sample_id; returns run_job's dict
+    (including ``_size_class``).
+    """
+
+    return run_job(
+        Path(settings.samples_dir) / entry["file"], settings, model, None, {}, entry["file"], run_id,
+        default_mode=entry["default_mode"], allow_npz=True, sample_meta=entry.get("metadata"),
+        options=ProcessingOptions(),
+    )
 
 
 def run_job(

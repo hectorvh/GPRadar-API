@@ -39,11 +39,21 @@ class SampleMetadata(Strict):
 class Sample(Strict):
     id: str
     name: str
-    kind: Literal["image", "gprmax"]
+    # image: a B-scan picture; gprmax: a gprMax simulation; field (2.1.0): a real
+    # raw radar record. /run reports both record kinds as input.kind "gprmax".
+    kind: Literal["image", "gprmax", "field"]
     default_mode: Literal["full", "detector"]
     citation: str
     description: str
     metadata: SampleMetadata | None = None
+    # 2.1.0. featured: listed by plain GET /samples (the 2.0 list); the others
+    # only with ?include=catalog. source: where the file came from.
+    featured: bool = False
+    licence: str
+    source: str
+    # True when GET /samples/{id}/result can answer: a stored result made with
+    # this API version and the loaded model. Set by the server, not the manifest.
+    has_stored_result: bool = False
 
 
 class RunModel(Strict):
@@ -207,6 +217,9 @@ class RunResponse(Strict):
     warnings: list[str]
     timings_ms: Timings
     processing: Processing | None = None  # 2.0.0
+    # 2.1.0: true when this is a bundled sample's stored result (default setup),
+    # not a fresh computation. Its timings_ms are those of the stored run.
+    stored: bool = False
 
 
 class ErrorBody(Strict):
@@ -217,6 +230,7 @@ class ErrorBody(Strict):
         "too_large",
         "unsupported_type",
         "invalid_metadata",
+        "not_ready",
         "rate_limited",
         "internal_error",
         "busy",
